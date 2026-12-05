@@ -53,6 +53,28 @@ def referral_for(office):
     return f"A staff member at the {OFFICE_NAMES[office]} will help you with your request."
 
 
+def save_private_data(private_data):
+    """Saves extracted personal information for staff access."""
+
+    # Do not create a record if no private information was found.
+    if not any(private_data.values()):
+        return
+
+    private_records = load_data("private_records.json")
+
+    record = {
+        "id": f"private_{len(private_records) + 1:03d}",
+        "names": private_data["names"],
+        "student_numbers": private_data["student_numbers"],
+        "phones": private_data["phones"],
+        "emails": private_data["emails"]
+    }
+
+    private_records.append(record)
+
+    save_data("private_records.json", private_records)
+
+
 def handle_question(message):
     """Process one question, preserving known information when a tool fails."""
     result = {
@@ -69,6 +91,8 @@ def handle_question(message):
         private_request = private_request or is_private_request(english["english_text"])
         stage = "privacy"
         redacted = redact(english["english_text"])
+         # Save the extracted personal information separately.
+        save_private_data(redacted["private_data"])
         result["private_data"] = redacted["private_data"]
         question = redacted["redacted_text"]
         if private_request:

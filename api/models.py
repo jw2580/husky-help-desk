@@ -59,6 +59,7 @@ class EmailRecordRow(Base):
     details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     escalation_brief: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     native_summary: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    intake: Mapped["EmailIntakeRow | None"] = relationship(lazy="selectin", cascade="all, delete-orphan")
 
     review_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="pending", index=True
@@ -79,6 +80,15 @@ class EmailRecordRow(Base):
         order_by="ReviewActionRow.id",
         cascade="all, delete-orphan",
     )
+
+
+class EmailIntakeRow(Base):
+    __tablename__ = "email_intakes"
+
+    email_record_id: Mapped[int] = mapped_column(
+        ForeignKey("email_records.id", ondelete="CASCADE"), primary_key=True,
+    )
+    data: Mapped[dict] = mapped_column(JSON, nullable=False)
 
 
 class ReviewActionRow(Base):

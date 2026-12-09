@@ -426,6 +426,14 @@ textarea:focus-visible,
   }
 }
 
+.hhd-student-request {
+  background: var(--uw-gold-soft);
+  color: var(--ink-primary);
+  border-bottom: 2px solid var(--uw-gold-border);
+  border-radius: 2px;
+  box-decoration-break: clone;
+}
+
 /* Proof Verification Highlights */
 .hhd-proof-supported {
   background-color: var(--answered-bg);

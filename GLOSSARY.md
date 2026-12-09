@@ -68,6 +68,9 @@ _Avoid_: Chatbot, widget, ghostwriter
 A structured handoff summary for a `human` **Decision**, pairing extracted **Details**, linked **Policies**, urgency, secondary **Offices**, and missing student information to eliminate back-and-forth emails.
 _Avoid_: Handoff note, summary card
 
+**Incoming email summary**:
+A short English account of what the student wrote, prepared for staff. **Request highlights** mark passages in the original email body where the student asks a question or requests an action.
+
 **Pre-Send Check**:
 A **Policy** verification pass run on a staff-edited **Reply** draft before sending, flagging unsupported **Claims**, mismatched dates, or unauthorized promises.
 _Avoid_: Spellcheck, lint, grammar check

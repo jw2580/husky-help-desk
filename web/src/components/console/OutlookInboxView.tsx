@@ -52,6 +52,7 @@ import {
 import { CopilotPanel, type CopilotTabId } from "../copilot/CopilotPanel";
 import { BatchImportModal, SimulateEmailModal } from "./OutlookModals";
 import { PrivacyXrayBody } from "./PrivacyXrayBody";
+import { EmailSummary } from "../copilot/EmailIntake";
 import { SplitHandle } from "./SplitHandle";
 
 export type QueueTab = "all" | "needs_action" | "refused" | "answered" | "cross_office";
@@ -1532,11 +1533,17 @@ export function OutlookInboxView({
               {/* Clean Scrollable Student Email Body */}
               <div className="hhd-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
                 <div className="max-w-[68ch]">
+                  {(!loadingDetail || activeRecord.intake) && (
+                    <div className="mb-4">
+                      <EmailSummary intake={activeRecord.intake} />
+                    </div>
+                  )}
                   <PrivacyXrayBody
                     body={activeRecord.body}
                     redactedText={activeRecord.redacted_text}
                     privateData={activeRecord.private_data}
                     redacted={redactedView}
+                    requestHighlights={activeRecord.intake?.request_highlights}
                     loading={loadingDetail && detail?.id !== activeRecord.id}
                   />
                 </div>
@@ -1686,7 +1693,7 @@ export function OutlookInboxView({
               onRecordMutated={handleRecordMutated}
               liveComposerText={composerOpen ? composerText : null}
               compactHeader
-              hidePrivacyControl
+              hasReadingPane
               contextPanel={copilotContextSlot}
               contextCount={senderTimeline.length + reviewActions.length}
               requestedTab={requestedCopilotTab}

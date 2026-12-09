@@ -129,6 +129,11 @@ class NativeSummaryModel(BaseModel):
     disclaimer: str
 
 
+class EmailIntakeModel(BaseModel):
+    summary: str
+    request_highlights: list[str]
+
+
 class ReviewActionResponse(BaseModel):
     id: int
     review_status: ReviewStatusLiteral
@@ -160,6 +165,7 @@ class EmailRecordResponse(HistoryExportItem):
     redacted_text: str
     escalation_brief: EscalationBriefModel
     native_summary: NativeSummaryModel | None = None
+    intake: EmailIntakeModel | None = None
     review_status: ReviewStatusLiteral
     override_decision: DecisionLiteral | None = None
     override_office: OfficeLiteral | None = None

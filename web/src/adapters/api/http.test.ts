@@ -136,6 +136,47 @@ describe("HttpCopilotClient", () => {
 });
 
 describe("DemoFixtureClient", () => {
+  it("summarizes every seeded email and highlights the student's own words in source order", async () => {
+    const demo = new DemoFixtureClient();
+    const { items } = await demo.listEmails();
+    expect(items).toHaveLength(11);
+    for (const item of items) {
+      expect(item.intake?.summary.trim()).toBeTruthy();
+      expect(item.intake?.request_highlights.length).toBeGreaterThan(0);
+      let end = 0;
+      for (const quote of item.intake!.request_highlights) {
+        const start = item.body.indexOf(quote, end);
+        expect(start).toBeGreaterThanOrEqual(end);
+        end = start + quote.length;
+      }
+    }
+    const featured = items.find((r) => r.subject === "Late drop below full-time as F-1 student")!;
+    expect(featured.intake?.summary).toMatch(/waiver/i);
+    expect(featured.intake?.summary).toMatch(/reduced|below full.time/i);
+    expect(featured.intake?.summary).not.toMatch(/Maya|206-555-0148/);
+    expect(featured.intake?.request_highlights).toEqual(["waive the $20 drop fee", "approve my reduced load"]);
+    const chinese = items.find((r) => r.subject === "FAFSA申请截止日期")!;
+    expect(chinese.intake?.summary).toMatch(/FAFSA.*deadline/i);
+    expect(chinese.intake?.request_highlights).toEqual(["请问FAFSA的申请截止日期是什么时候？"]);
+  });
+
+  it("matches demo intake to the original subject and body on batch import and leaves it out of history", async () => {
+    const demo = new DemoFixtureClient();
+    const email = {
+      time: "2026-12-08 09:00", email_id: "intake@example.com",
+      subject: "Official transcript fee", body: "Hello, how much does it cost to order an official transcript? Thank you!!",
+    };
+    const { records } = await demo.analyzeBatch([
+      email,
+      { ...email, body: "I already have the transcript. Where is the bookstore?" },
+      { ...email, subject: "Bookstore directions" },
+    ]);
+    expect(records[0].intake?.summary).toMatch(/transcript/i);
+    expect(records[1].intake).toBeNull();
+    expect(records[2].intake).toBeNull();
+    expect((await demo.exportHistory()).every((entry) => !("intake" in entry))).toBe(true);
+  });
+
   it("supports caching, dual-language summaries, Pre-Send Check, refusal follow-ups, and reviews", async () => {
     const demo = new DemoFixtureClient();
     const email = {

@@ -1,4 +1,4 @@
-import { SAMPLE_EMAILS, SAMPLE_POLICIES, type DemoPolicy } from "../../data/sampleEmails";
+import { SAMPLE_EMAILS, SAMPLE_POLICIES, sampleIntake, type DemoPolicy } from "../../data/sampleEmails";
 import { isNonEnglish, safeExternalUrl } from "../../lib/utils";
 import {
   effectiveDecision,
@@ -259,6 +259,7 @@ function classifyDemoEmail(email: ActiveEmail, id: number): EmailRecord {
     policy_version: 1,
     ...email,
     redacted_text: redacted,
+    intake: sampleIntake(email),
     language,
     office,
     decision,

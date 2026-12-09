@@ -6,6 +6,57 @@ import { AppShell } from "./AppShell";
 import { PrivacyXrayBody } from "./PrivacyXrayBody";
 
 describe("M3 Web Console (AC-M3-05..08)", () => {
+  it("summarizes the selected email and marks its exact original requests only in the original view", async () => {
+    const user = userEvent.setup();
+    const client = new DemoFixtureClient();
+    const getDetail = client.getEmailDetail.bind(client);
+    const questions = ["¿Cuánto cuesta?", "¿Dónde se recoge?"];
+    const body = `Hola, soy Alex Rivera.\n${questions[0]}\n${questions[1]}\nGracias <b>🙂</b>.`;
+    const summary = "The student asks about the price and pickup location.";
+    vi.spyOn(client, "getEmailDetail").mockImplementation(async (id) => ({
+      ...await getDetail(id),
+      body,
+      private_data: { names: ["Alex Rivera"], student_numbers: [], phones: [], emails: [] },
+      redacted_text: "How much does it cost? Where do I pick it up?",
+      intake: { summary, request_highlights: [...questions, "unsupported text", questions[0]] },
+    }));
+    render(<AppShell clientOverride={client} initialView="inbox" />);
+
+    expect(await screen.findByText(summary)).toBeVisible();
+    const marks = screen.getAllByRole("mark");
+    expect(marks.map((mark) => mark.textContent)).toEqual(questions);
+    expect(marks[0].parentElement?.textContent).toBe(body);
+    expect(screen.queryByText("unsupported text")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Redacted view/i }));
+    expect(screen.queryByRole("mark")).toBeNull();
+    expect(screen.getByLabelText("Redacted email view")).not.toHaveTextContent(/Alex Rivera|¿Cuánto/);
+    expect(screen.getByText(summary)).toBeVisible();
+  });
+
+  it("keeps informational and legacy emails readable after switching messages", async () => {
+    const user = userEvent.setup();
+    const client = new DemoFixtureClient();
+    const getDetail = client.getEmailDetail.bind(client);
+    const update = "I received my transcript this morning.";
+    const summary = "The student confirms receiving their transcript.";
+    vi.spyOn(client, "getEmailDetail").mockImplementation(async (id) => {
+      const record = await getDetail(id);
+      return record.subject.startsWith("Late drop")
+        ? { ...record, body: update, intake: { summary, request_highlights: [] } }
+        : { ...record, body: "Thank you for your help.", intake: null };
+    });
+    render(<AppShell clientOverride={client} initialView="inbox" />);
+    expect(await screen.findByText(summary)).toBeVisible();
+    expect(screen.getByText(update)).toBeVisible();
+    expect(screen.queryByRole("mark")).toBeNull();
+    const rows = within(screen.getByRole("listbox", { name: /Inbox messages/i })).getAllByRole("option");
+    await user.click(rows[1]);
+    expect(await screen.findByText("Thank you for your help.")).toBeVisible();
+    expect(screen.getByText("Summary unavailable for this message.")).toBeVisible();
+    expect(screen.queryByText(summary)).toBeNull();
+    expect(screen.queryByRole("mark")).toBeNull();
+  });
+
   it("shows only the processed text in Redacted view when translation drops an identifier or analysis fails", () => {
     const props = {
       body: "Me llamo Alex Rivera. Mi número de estudiante es 7654321. ¿Cuánto cuesta?",

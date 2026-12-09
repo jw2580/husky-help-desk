@@ -22,6 +22,7 @@ Student-facing policy facts must be supported by `data/policies.json`. The API u
 ## 2. Target Users & Real Pain Points
 
 - **Front-line Office Staff & Student Workers** (Registrar, ISS, Financial Aid, Housing, UW-IT):
+  - **Reading long or multilingual mail.** Staff need to see each distinct request quickly and check it against the student's original wording. The incoming email summary and request highlights support both steps. [Reading pane](04-m3-web-console-spec.md#4-acceptance-criteria)
   - **Deadline surges**: High-urgency visa/drop emails get buried under repetitive peak-quarter traffic.
   - **Cross-office triangulation**: One student email touches multiple **Offices** (e.g., late drop + F-1 full-time status + aid).
   - **Compliance anxiety**: High-turnover student workers fear quoting wrong dates, dropping exception clauses, or making unauthorized promises.

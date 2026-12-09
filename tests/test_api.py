@@ -41,6 +41,10 @@ BASE_EMAIL = {
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
+        self.intake = self.enterContext(patch("api.app.summarize_intake", return_value={
+            "summary": "The student asks about the transcript fee.",
+            "request_highlights": ["How much is an official transcript?"],
+        }))
         self.tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmpdir.cleanup)
         self.db_url = f"sqlite:///{Path(self.tmpdir.name) / 'test.db'}"
@@ -88,6 +92,58 @@ class ApiTests(unittest.TestCase):
             pipeline_fn=self.fake_pipeline,
         )
         self.client = TestClient(self.app)
+
+    def test_staff_intake_persists_and_backfills_even_after_an_existing_review(self):
+        first = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
+        self.assertEqual(first["intake"], self.intake.return_value)
+        record_id = first["id"]
+        self.client.patch(f"/api/emails/{record_id}/review", json={"review_status": "approved"})
+        self.assertEqual(self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()["intake"], first["intake"])
+        self.assertEqual(self.client.get(f"/api/emails/{record_id}").json()["intake"], first["intake"])
+        self.intake.assert_called_once()
+        # An installation predating staff intake has no side table at all.
+        with sqlite3.connect(Path(self.tmpdir.name) / "test.db") as db:
+            db.execute("DROP TABLE email_intakes")
+        older = TestClient(create_app(database_url=self.db_url, seed_policies=SAMPLE_POLICIES,
+                                     pipeline_fn=self.fake_pipeline))
+        restored = older.get(f"/api/emails/{record_id}").json()
+        self.assertEqual(restored["intake"], first["intake"])
+        self.assertEqual(restored["review_status"], "approved")
+        self.assertEqual(len(restored["review_actions"]), 1)
+        self.assertEqual(older.post("/api/emails/analyze", json=BASE_EMAIL).json()["intake"], first["intake"])
+        self.assertEqual(self.pipeline_calls, 1)
+        self.assertEqual(self.intake.call_count, 2)
+        self.assertNotIn("intake", older.get("/api/export/history").json()[0])
+
+    def test_intake_failures_preserve_draft_and_retry_on_cached_analysis(self):
+        self.intake.side_effect = ConnectionError("local model unavailable")
+        first = self.client.post("/api/emails/batch", json=[BASE_EMAIL]).json()["records"][0]
+        self.assertIsNone(first["intake"])
+        self.assertEqual(first["decision"], "answered")
+        self.intake.side_effect = None
+        second = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
+        self.assertTrue(second["cached"])
+        self.assertEqual(second["intake"], self.intake.return_value)
+        self.assertEqual(second["reply"], first["reply"])
+        self.intake.side_effect = ValueError("invalid intake")
+        refreshed = self.client.post("/api/emails/analyze", json={**BASE_EMAIL, "force_refresh": True}).json()
+        self.assertIsNone(refreshed["intake"])
+        self.assertFalse(refreshed["cached"])
+
+    def test_late_intake_cannot_overwrite_the_result_of_a_newer_analysis(self):
+        current_intake = self.intake.return_value
+
+        def refresh_while_summarizing(*args, **kwargs):
+            self.intake.side_effect = None
+            newer = self.client.post("/api/emails/analyze", json={**BASE_EMAIL, "force_refresh": True})
+            self.assertEqual(newer.json()["intake"], current_intake)
+            return {"summary": "Earlier analysis.", "request_highlights": []}
+
+        self.intake.side_effect = refresh_while_summarizing
+        earlier = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
+        self.assertIsNone(earlier["intake"])
+        current = self.client.get(f"/api/emails/{earlier['id']}").json()
+        self.assertEqual(current["intake"], current_intake)
 
     def test_health_reports_provider_status_and_policy_count(self):
         env = {"PRE_REDACTION_LLM_PROVIDER": "ollama", "LLM_PROVIDER": "openai"}

@@ -48,6 +48,7 @@ from llm.copilot import (
     verify_staff_draft,
 )
 from llm.insights import compute_policy_gaps, run_shadow_replay
+from llm.intake import summarize_intake
 from llm.provider import provider_status
 from llm.request_safety import is_private_request
 from llm.utils import load_data
@@ -77,6 +78,17 @@ def _safe_native_summary(reply_text: str, language: str) -> dict | None:
         return None
 
 
+def _fill_staff_intake(repo: HelpDeskRepository, record: dict) -> None:
+    if record["intake"] is not None or not record["redacted_text"].strip():
+        return
+    try:
+        intake = summarize_intake(record["body"], record["redacted_text"], record["private_data"],
+                                  subject=record["subject"])
+    except _LLM_ERRORS:
+        return
+    record["intake"] = repo.attach_intake(record, intake)
+
+
 def _analyze_email(
     repo: HelpDeskRepository,
     run_pipeline: PipelineFn,
@@ -101,6 +113,7 @@ def _analyze_email(
                 cached["email_id"], exclude_id=cached["id"]
             )
             cached["cached"] = True
+            _fill_staff_intake(repo, cached)
             return cached, True
 
     question = f"Subject: {email_dict['subject']}\n{email_dict['body']}"
@@ -140,6 +153,7 @@ def _analyze_email(
         saved["email_id"], exclude_id=saved["id"]
     )
     saved["cached"] = False
+    _fill_staff_intake(repo, saved)
     return saved, False
 
 
@@ -206,6 +220,7 @@ def _build_email_router(
         detail = repo.get_email_detail(record_id)
         if detail is None:
             raise HTTPException(status_code=404, detail="Email record not found.")
+        _fill_staff_intake(repo, detail)
         return detail
 
     @router.patch("/emails/{record_id}/review", response_model=EmailRecordResponse)

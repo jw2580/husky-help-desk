@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ClockCounterClockwise, GlobeHemisphereWest, LockKey } from "@phosphor-icons/react";
 import { isNonEnglish } from "../../lib/utils";
+import { EmailSummary, StudentRequests } from "./EmailIntake";
 import {
   countPrivateDataItems,
   OFFICE_LABELS,
@@ -16,7 +17,7 @@ import {
 
 interface TriageHeaderProps {
   record: AnalyzeEmailResponse;
-  hidePrivacyControl?: boolean;
+  hasReadingPane?: boolean;
   hidePriorCount?: boolean;
   onClickPrior?: () => void;
 }
@@ -54,7 +55,7 @@ function officeLabel(office: Office): string {
 
 export function TriageHeader({
   record,
-  hidePrivacyControl = false,
+  hasReadingPane = false,
   hidePriorCount = false,
   onClickPrior,
 }: TriageHeaderProps) {
@@ -67,7 +68,7 @@ export function TriageHeader({
   const nonEnglish = isNonEnglish(record.language);
 
   const showPrior = !hidePriorCount && record.sender_history_count > 0;
-  const showRow2 = !hidePrivacyControl || showPrior || nonEnglish;
+  const showRow2 = !hasReadingPane || showPrior || nonEnglish;
 
   return (
     <section
@@ -158,7 +159,7 @@ export function TriageHeader({
           className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]"
           style={{ color: "var(--ink-muted)" }}
         >
-          {!hidePrivacyControl && (
+          {!hasReadingPane && (
             <button
               type="button"
               onClick={() => setShowRedacted((v) => !v)}
@@ -213,7 +214,14 @@ export function TriageHeader({
         </div>
       )}
 
-      {showRedacted && !hidePrivacyControl && (
+      {!hasReadingPane && (
+        <div className="hhd-scroll mt-2 max-h-[30vh] overflow-y-auto">
+          <EmailSummary intake={record.intake} />
+          {!showRedacted && <StudentRequests body={record.body} quotes={record.intake?.request_highlights} excerptsOnly />}
+        </div>
+      )}
+
+      {showRedacted && !hasReadingPane && (
         <div
           className="apple-recessed-well mt-2 rounded-[8px] px-3 py-2 text-[12px] leading-relaxed"
           style={{ color: "var(--ink-secondary)" }}

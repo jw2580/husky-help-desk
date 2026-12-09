@@ -44,7 +44,7 @@ export interface CopilotPanelProps {
   onRecordMutated?: (updated: EmailRecord) => void;
   liveComposerText?: string | null;
   compactHeader?: boolean;
-  hidePrivacyControl?: boolean;
+  hasReadingPane?: boolean;
   contextPanel?: ReactNode;
   contextCount?: number;
   requestedTab?: { tab: CopilotTabId; seq: number } | null;
@@ -150,7 +150,7 @@ export function CopilotPanel({
   onRecordMutated,
   liveComposerText,
   compactHeader = false,
-  hidePrivacyControl = false,
+  hasReadingPane = false,
   contextPanel,
   contextCount = 0,
   requestedTab,
@@ -517,7 +517,7 @@ export function CopilotPanel({
           <>
             <TriageHeader
               record={copilot.record}
-              hidePrivacyControl={hidePrivacyControl}
+              hasReadingPane={hasReadingPane}
               hidePriorCount={Boolean(contextPanel)}
               onClickPrior={contextPanel ? () => setActiveTab("context") : undefined}
             />

@@ -38,7 +38,7 @@ The signature below covers internal structured tasks. Direct user interaction us
 def generate_json(
     prompt: str,
     *,
-    stage: str,                     # "language" | "privacy" | "sorter" | "reply" | "fact_check" | "details" | "followup" | "dual_language"
+    stage: str,                     # "language" | "privacy" | "sorter" | "reply" | "fact_check" | "details" | "followup" | "dual_language" | "intake"
     system: str | None = None,
     schema: dict | None = None,     # JSON schema dict when structured schema required; else generic JSON object
     max_tokens: int = 500,
@@ -46,7 +46,7 @@ def generate_json(
     seed: int | None = None,
 ) -> str:
 ```
-- **Stage validation & routing rule**: `stage` must be a known stage in `VALID_STAGES` (unknown names raise `ValueError`). Pre-redaction stages (`{"language", "privacy"}`) resolve `PRE_REDACTION_LLM_PROVIDER` (default `"ollama"`); all other stages resolve `LLM_PROVIDER` (default `"ollama"`). (`answer_followup` reuses `"privacy"`, `"reply"`, and `"fact_check"` stages underneath.)
+- **Stage routing.** The `intake` stage always uses local Ollama. Language and Privacy use `PRE_REDACTION_LLM_PROVIDER`. Other internal stages use `LLM_PROVIDER`. Both settings default to `ollama`. Unknown stages raise `ValueError`.
 - **Environment variables**:
   - `LLM_PROVIDER`: `"ollama"` (default) | `"openai"`
   - `PRE_REDACTION_LLM_PROVIDER`: `"ollama"` (default) | `"openai"`
@@ -96,7 +96,7 @@ Layout (kept minimal):
 api/
 ├── __init__.py
 ├── db.py           # SQLAlchemy engine/session (DATABASE_URL -> default sqlite:///data/hhd.db)
-├── models.py       # ORM tables: email_records, review_actions, policies
+├── models.py       # Email records, staff intake, reviews, policies and metadata
 ├── repository.py   # Storage adapter seam (CRUD, fingerprint lookup, sender timeline, counts, history export)
 ├── schemas.py      # Pydantic request/response contracts
 └── app.py          # FastAPI routes + dependency-injected pipeline & repository
@@ -105,10 +105,10 @@ SQLAlchemy selects SQLite or PostgreSQL through `DATABASE_URL`. [SPEC-004](04-m3
 
 **Endpoints**:
 - `GET /api/health` → `{"status": "ok", "llm_provider": str, "pre_redaction_provider": str, "hybrid_privacy": bool, "policy_count": int}`
-- `POST /api/emails/analyze` takes `time`, `email_id`, `subject`, `body`, and optional `force_refresh` and `include_native_summary`. The SHA-256 email key identifies the original email. The cache fingerprint also includes the privacy-processing version, the SQL policy version, and the official policy snapshot serialized with sorted object keys. A change to the privacy logic’s version or official source snapshot forces a fresh analysis. A cache hit returns the saved record and computes only a requested missing native summary. A fresh analysis updates the record for the same email key, returns the escalation brief and sender count, and resets stale review labels while retaining the audit trail. [Fingerprint inputs](../api/repository.py)
+- `POST /api/emails/analyze` takes `time`, `email_id`, `subject`, `body`, and optional `force_refresh` and `include_native_summary`. The SHA-256 email key identifies the original email. The cache fingerprint also includes the privacy-processing version, the SQL policy version, and the official policy snapshot serialized with sorted object keys. A change to the privacy logic’s version or official source snapshot forces a fresh analysis. A cache hit reuses the saved analysis and fills any missing staff intake, plus a native reply summary if requested. A fresh analysis updates the record for the same email key, returns the escalation brief and sender count, and resets stale review labels while retaining the audit trail. [Fingerprint inputs](../api/repository.py)
 - `POST /api/emails/batch` — body: `list[EmailInput]` → analyzes and caches each email sequentially, returning `{"processed": int, "cached": int, "records": list[EmailRecordResponse]}`.
 - `GET /api/emails` — query: `decision?`, `office?`, `email_id?`, `review_status?` (`pending|approved|edited|flagged`), `cross_office?: bool`, `limit?`, `offset?` → returns global counts (`all`, `needs_action`, `refused`, `answered`, `cross_office`) and filtered, paginated `items`. Decision counts and decision/office filters must use staff overrides when present (`AC-M1-14`).
-- `GET /api/emails/{id}` → full record, `escalation_brief`, review history, and `sender_timeline`. The timeline and `sender_history_count` refer to the same sender's strictly earlier emails by message `time`. Compare offset-bearing timestamps as instants and interpret the fixture’s offset-free dates in Seattle time. Omit comparisons with missing or unparseable times. Order eligible records newest first, breaking ties by descending record ID (`AC-M1-09`).
+- `GET /api/emails/{id}` → full record, `intake`, `escalation_brief`, review history, and `sender_timeline`. The optional `email_intakes` row stores the staff summary and source highlights for that email. Opening an older record can populate it without changing its review history. The timeline and `sender_history_count` refer to the same sender's strictly earlier emails by message `time`. Compare offset-bearing timestamps as instants and interpret the fixture’s offset-free dates in Seattle time. Omit comparisons with missing or unparseable times. Order eligible records newest first, breaking ties by descending record ID (`AC-M1-09`).
 - `PATCH /api/emails/{id}/review` — body: `{review_status, override_decision?, override_office?, final_reply?, note?}` → logs an immutable `review_actions` entry and updates record review status.
 - `POST /api/drafts/verify` — body: `{draft_text, policy_ids?: list[str], question?: str}` → checks the matching official policies for the specified IDs, or the full official snapshot when IDs are omitted. An explicit empty list produces unsupported claims. Analysis and follow-up use ranked retrieval. Verification uses its selected scope, subject to the grounding and privacy requirements below.
 - `POST /api/emails/{id}/followup` — body: `{question}` → runs `answer_followup` against the record's *redacted* context (never raw `private_data` or other emails).
@@ -146,6 +146,10 @@ SQLAlchemy selects SQLite or PostgreSQL through `DATABASE_URL`. [SPEC-004](04-m3
 - **AC-M1-16 (Provider errors, existing offline coverage).** With a missing key, expect zero HTTP requests. With an HTTP `401`, Language and Details each stop after one provider call. A timeout during analysis retains the fallback decision under `AC-M1-12`. See `tests/test_provider.py` and `tests/test_api.py`.
 
 - **AC-M1-17 (Interactive policy replies).** For a typed CLI question, a fresh single-email draft in Live mode, or an Ask Policy follow-up with verified evidence, call local `ollama.chat()` with a redacted user message and complete verified policy passages. The assistant may reorder these passages and must return each one unchanged exactly once. A declined, invalid, altered, incomplete or unavailable chat result requires a staff referral. Deterministic refusals and no-evidence referrals need no chat. Batch processing and Shadow Replay use the internal pipeline, and cached results can reuse a prior draft. [Chat and follow-up tests](../tests/test_copilot.py) · [CLI tests](../tests/test_workflow.py) · [API tests](../tests/test_api.py)
+
+- **AC-M1-18 (Incoming email summary and student requests).** Single and batch email analysis produce staff-only `intake` metadata. Its `summary` is one or two English sentences describing the student's situation and what they ask for, including distinct requests. It must not offer an answer, assert eligibility, or repeat personal identifiers. `request_highlights` is a list of exact passages from the original message body in reading order, including questions and statements requesting action. A message that only gives an update can have a summary and an empty list. A request made only in the subject can be summarized without marking unrelated body text.
+- Compute the summary from the incoming message using local Ollama. Supply redacted text for summarization and map selected source passages back to the original body for the staff reading view. Only that original view may display identifiers embedded in the selected passages. Missing or unusable intake data is represented by `intake: null`. It must not prevent a draft, referral or refusal. Reuse a saved result on cache hits. Opening a legacy record can populate the metadata without running triage again or changing an existing review. CLI history, history exports and student replies keep their existing contracts.
+- Verify AC-M1-18 with a multi-request email, a non-English email, a status update and a request that appears only in the subject. For the last two cases, inspect the summary and assert that the body has zero highlights. Reopen a previously reviewed record to check that adding intake preserves its review. [Intake tests](../tests/test_intake.py) · [Storage and API tests](../tests/test_api.py)
 
 ## 5. Verification Plan (Vertical TDD Slices)
 

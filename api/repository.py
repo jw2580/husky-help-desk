@@ -3,10 +3,11 @@ import hashlib
 import json
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import JSON, delete, func, insert, literal, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
-from api.models import EmailRecordRow, MetaRow, PolicyRow, ReviewActionRow
+from api.models import EmailIntakeRow, EmailRecordRow, MetaRow, PolicyRow, ReviewActionRow
 
 _SEP = "\x1f"
 
@@ -88,6 +89,7 @@ def _serialize_email(row: EmailRecordRow) -> dict:
         "redacted_text": row.redacted_text,
         "escalation_brief": row.escalation_brief,
         "native_summary": row.native_summary,
+        "intake": row.intake.data if row.intake is not None else None,
         "review_status": row.review_status,
         "override_decision": row.override_decision,
         "override_office": row.override_office,
@@ -229,9 +231,30 @@ class HelpDeskRepository:
                 row.override_office = None
                 row.final_reply = None
             row.updated_at = datetime.now(timezone.utc)
+            if is_update:
+                db.flush()
+                db.execute(delete(EmailIntakeRow).where(EmailIntakeRow.email_record_id == row.id))
             db.commit()
             db.refresh(row)
             return _serialize_email(row)
+
+    def attach_intake(self, record: dict, intake: dict) -> dict | None:
+        """Attach staff metadata only to the analysis whose redaction produced it."""
+        source = (
+            EmailRecordRow.id == record["id"],
+            EmailRecordRow.fingerprint == record["fingerprint"],
+            EmailRecordRow.updated_at == datetime.fromisoformat(record["updated_at"]),
+        )
+        # Check the source in the insert itself: the model ran outside this transaction.
+        selected = select(EmailRecordRow.id, literal(intake, type_=JSON)).where(*source).with_for_update()
+        with self._sessions() as db:
+            try:
+                db.execute(insert(EmailIntakeRow).from_select(["email_record_id", "data"], selected))
+                db.commit()
+            except IntegrityError:
+                # Two readers can backfill the same legacy record together.
+                db.rollback()
+            return db.scalar(select(EmailIntakeRow.data).join(EmailRecordRow).where(*source))
 
     def update_native_summary(self, record_id: int, native_summary: dict) -> dict | None:
         """Attach a Dual-Language Reply summary to a cached record without re-running triage."""

@@ -186,6 +186,8 @@ export interface CopilotApiClient {
 - **AC-M2-14 (English edits invalidate the native summary).** Correct a deadline in the English draft before requesting a summary, while the request is in flight, and after a summary is displayed. The panel may display and insert a native summary only for the current English text. Until a matching summary is available, the panel explains that only the English draft is available for insertion. Test the actual text inserted into the composer.
 - **AC-M2-15 (Private Data and sources in Pre-Send Check).** Add a synthetic student identifier and a claim supported only by an edited database policy to a draft, then run **Verify Draft** in hybrid mode. Assert that the remote model receives a redacted draft and question. Staff retain their original editable text and can locate the unsupported claim in it. Grounding requires support from `data/policies.json`. [M1 AC-M1-13 and AC-M1-15](02-m1-core-api-spec.md)
 
+- **AC-M2-16 (Read the incoming email in the side panel).** Once the selected message has been analyzed, the standalone panel shows its staff summary and the student's highlighted requests in the original language. Only passages found verbatim in that message's body qualify. Switching messages clears the previous message's intake. Draft insertion copies only the reply content. [Staff intake contract](02-m1-core-api-spec.md#4-acceptance-criteria)
+
 ## 5. Verification Plan (Vertical TDD Slices)
 
 Implement one slice at a time (`red → green`) after confirming the seams above:

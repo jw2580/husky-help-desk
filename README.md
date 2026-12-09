@@ -17,12 +17,14 @@ npm --prefix web run dev
 
 Open the Demo URL below. The inbox contains synthetic emails and prepared analyses. You can try this walkthrough without an API server, Ollama, or an Outlook account. [Open Demo mode](http://localhost:5173/?demo=1)
 
-1. In **Mail**, select **Official transcript fee and pickup**. Open **Official policy sources** to read the evidence for the draft. Switch to the redacted view to see which personal details the assistant hid.
+1. In **Mail**, select **Official transcript fee and pickup**. Read the incoming email summary above the message. The highlighted question shows where the student asks about both price and pickup. Open **Official policy sources** to check the evidence for the draft, or switch to the redacted view to inspect the text used for policy lookup.
 2. Open **Ask Policy** for a follow-up about the selected email. In the draft, try changing the fee to an unsupported amount, then select **Verify Draft**. Review the flagged sentence and correct it. Open **Reply** and choose **Insert into Outlook** to place the text in the simulated composer. Staff control sending.
 3. Open a **Needs Action** email to see the office, supporting details, and escalation brief. Staff can review a draft or record an override. The sender timeline and review history help the next staff member pick up the case.
 4. Open **Policy Impact**, select a recurring gap, and run **Shadow Replay** with a proposed policy. Inspect which decisions changed before saving an edit in **Policies**. In Demo mode these results come from a fixture-based simulation.
 
 Use the inbox’s **More actions** menu to simulate an incoming email or import a JSON batch. The included ten-email file contains supported questions, requests needing staff judgment, and a private-data request. [Sample batch](data/testing.json)
+
+In Live mode, newly analyzed messages get a short English summary for staff. Each highlighted passage uses the student's original wording, including for non-English mail. A status update can have a summary with no highlighted request. The Outlook side panel shows the same summary and request excerpts beside the message. Demo mode includes prepared summaries and highlights for its sample emails. Use Live mode to analyze your own text.
 
 ## Run the local model
 

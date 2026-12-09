@@ -110,6 +110,39 @@ function makeClient(overrides: Partial<CopilotApiClient> = {}): CopilotApiClient
 }
 
 describe("CopilotPanel (AC-M2-05..12)", () => {
+  it("shows the incoming summary and exact request excerpts in the side panel, hiding excerpts in redacted mode", async () => {
+    const user = userEvent.setup();
+    const ask = "Can I drop below full-time as F-1?";
+    const summary = "The student asks about reducing their enrollment.";
+    const record = { ...HUMAN_RECORD, intake: { summary, request_highlights: [ask, "Made-up text"] } };
+    const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
+    const next = { ...CROSS_OFFICE_EMAIL, subject: "Just an update", body: "The document arrived." };
+    const analyzeEmail = vi.fn().mockResolvedValueOnce(record).mockResolvedValueOnce({
+      ...HUMAN_RECORD, ...next, intake: null,
+    });
+    render(
+      <CopilotPanel
+        mailAdapter={adapter}
+        apiClient={makeClient({ analyzeEmail })}
+        debounceMs={10}
+        theme="light"
+        onToggleTheme={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText(summary)).toBeVisible();
+    expect(screen.getByRole("mark")).toHaveTextContent(ask);
+    expect(screen.queryByText("Made-up text")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Insert into Outlook/i }));
+    expect(await adapter.readComposeDraft()).toBe(HUMAN_RECORD.reply);
+    await user.click(screen.getByRole("button", { name: /2 hidden/ }));
+    expect(screen.queryByRole("mark")).toBeNull();
+    expect(screen.getByText(summary)).toBeVisible();
+    act(() => adapter.setActiveEmail(next));
+    expect(await screen.findByText("Summary unavailable for this message.")).toBeVisible();
+    expect(screen.queryByText(summary)).toBeNull();
+    expect(screen.queryByRole("mark")).toBeNull();
+  });
+
   it("renders TriageHeader metadata and EscalationBriefCard for human decisions (AC-M2-05, AC-M2-06)", async () => {
     const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
     const client = makeClient();

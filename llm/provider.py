@@ -11,11 +11,13 @@ import ollama
 
 PRE_REDACTION_STAGES = frozenset({"language", "privacy"})
 POST_REDACTION_STAGES = frozenset({"sorter", "reply", "fact_check", "details", "followup", "dual_language"})
-VALID_STAGES = PRE_REDACTION_STAGES | POST_REDACTION_STAGES
+VALID_STAGES = PRE_REDACTION_STAGES | POST_REDACTION_STAGES | {"intake"}
 SUPPORTED_PROVIDERS = frozenset({"ollama", "openai"})
 
 
 def _resolve_provider_name(stage: str) -> str:
+    if stage == "intake":
+        return "ollama"
     if stage not in VALID_STAGES:
         raise ValueError(f"Unknown LLM stage {stage!r}.")
     env_key = "PRE_REDACTION_LLM_PROVIDER" if stage in PRE_REDACTION_STAGES else "LLM_PROVIDER"

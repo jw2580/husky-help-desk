@@ -2,12 +2,14 @@ import { useMemo } from "react";
 import { motion } from "motion/react";
 import { segmentPrivateData } from "../../lib/privacyXray";
 import { countPrivateDataItems, type PrivateData } from "../../types/domain";
+import { StudentRequests } from "../copilot/EmailIntake";
 
 interface PrivacyXrayBodyProps {
   body: string;
   redactedText: string;
   privateData: PrivateData;
   redacted: boolean;
+  requestHighlights?: string[];
   loading?: boolean;
 }
 
@@ -21,6 +23,7 @@ export function PrivacyXrayBody({
   redactedText,
   privateData,
   redacted,
+  requestHighlights,
   loading = false,
 }: PrivacyXrayBodyProps) {
   const totalPrivate = countPrivateDataItems(privateData);
@@ -33,7 +36,7 @@ export function PrivacyXrayBody({
           className="m-0 text-[15px] leading-[1.72] tracking-[-0.008em] whitespace-pre-wrap"
           style={{ color: "var(--ink-primary)" }}
         >
-          {body}
+          <StudentRequests body={body} quotes={requestHighlights} />
         </p>
       </div>
     );

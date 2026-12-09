@@ -8,7 +8,7 @@ The Python CLI, local API, Outlook Web side panel, and staff console use the sam
 | `PRD-001` | [01-product-roadmap.md](01-product-roadmap.md) | Product Roadmap / PRD | `Approved` | Competitive positioning, user pain points, KPIs, surface split, and M1–M3 milestones |
 | `SPEC-002` | [02-m1-core-api-spec.md](02-m1-core-api-spec.md) | Feature Spec (M1) | `Partially implemented` | Email analysis, staff draft verification, storage, reviews, and policy retrieval |
 | `SPEC-003` | [03-m2-outlook-copilot-spec.md](03-m2-outlook-copilot-spec.md) | Feature Spec (M2) | `Partially implemented` | Chrome side panel, Outlook draft insertion, dual-language replies, and Pre-Send Check |
-| `SPEC-004` | [04-m3-web-console-spec.md](04-m3-web-console-spec.md) | Feature Spec (M3) | `Partially implemented` | Mail queues, policy library, Policy Impact metrics, and Shadow Replay |
+| `SPEC-004` | [04-m3-web-console-spec.md](04-m3-web-console-spec.md) | Feature Spec (M3) | `Partially implemented` | Mail queues, incoming email summaries and request highlights, policy library, Policy Impact metrics, and Shadow Replay |
 
 ## Which paths exercise the live pipeline?
 

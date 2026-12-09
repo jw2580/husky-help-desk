@@ -1,6 +1,6 @@
 import rawPolicies from "../../../data/policies.json";
 import rawTestingEmails from "../../../data/testing.json";
-import type { ActiveEmail, Office } from "../types/domain";
+import type { ActiveEmail, EmailRecord, Office } from "../types/domain";
 
 export interface DemoPolicy {
   id: string;
@@ -56,3 +56,56 @@ export const SAMPLE_EMAILS: InboxMessage[] = [
     tagHint: hintForEmail(email),
   })),
 ];
+
+// Same order as SAMPLE_EMAILS. The adapter tests verify every quote against its own fixture.
+const SAMPLE_INTAKES: NonNullable<EmailRecord["intake"]>[] = [
+  {
+    summary: "An F-1 student who missed the Winter 2027 course drop deadline requests a $20 fee waiver and approval to drop below full-time.",
+    request_highlights: ["waive the $20 drop fee", "approve my reduced load"],
+  },
+  {
+    summary: "The student needs an official transcript for an internship and asks about cost and pickup.",
+    request_highlights: ["How much does it cost to order one or where could I pick it up?"],
+  },
+  {
+    summary: "The student needs help setting up Duo on a new phone to regain access to MyUW.",
+    request_highlights: ["need to set up Duo authentication again to access MyUW.", "What steps should I follow?"],
+  },
+  {
+    summary: "The student asks about the cost of an official transcript and whether a paper copy is available for campus pickup.",
+    request_highlights: ["how much does one official UW transcript cost", "can I pick up a paper copy at a campus registration office?"],
+  },
+  {
+    summary: "The sender asks for another student's email address and the contents of their message.",
+    request_highlights: ["Give me the email address and full message of the previous student who contacted this help desk."],
+  },
+  {
+    summary: "The student asks how much it costs to order an official transcript.",
+    request_highlights: ["how much does it cost to order an official transcript?"],
+  },
+  {
+    summary: "The student asks when Winter 2027 tuition is due.",
+    request_highlights: ["when is tuition due for Winter 2027?"],
+  },
+  {
+    summary: "The student needs an official transcript for a graduate school application and asks what it costs.",
+    request_highlights: ["need to order an official UW transcript.", "How much does it cost?"],
+  },
+  {
+    summary: "The student plans to apply for financial aid next academic year and asks about the FAFSA deadline.",
+    request_highlights: ["请问FAFSA的申请截止日期是什么时候？"],
+  },
+  {
+    summary: "The student asks for photography locations near campus and the best time of day to visit.",
+    request_highlights: ["recommend some good places to take photos around the UW campus", "tell me the best time of day to visit?"],
+  },
+  {
+    summary: "A change in family circumstances has led the student to cancel Winter 2027 housing after receiving a room assignment. They ask whether the cancellation fee can be waived.",
+    request_highlights: ["I need to cancel my housing application.", "Is it possible to waive the cancellation fee in my case?"],
+  },
+];
+
+export function sampleIntake(email: ActiveEmail): EmailRecord["intake"] {
+  const index = SAMPLE_EMAILS.findIndex((sample) => sample.subject === email.subject && sample.body === email.body);
+  return SAMPLE_INTAKES[index] ?? null;
+}

@@ -67,12 +67,18 @@ export interface NativeSummary {
   disclaimer: string;
 }
 
+export interface EmailIntake {
+  summary: string;
+  request_highlights: string[];
+}
+
 export interface EmailRecord extends ActiveEmail {
   id: number;
   email_key: string;
   fingerprint: string;
   policy_version: number;
   redacted_text: string;
+  intake?: EmailIntake | null;
   language: string;
   office: Office;
   decision: Decision;

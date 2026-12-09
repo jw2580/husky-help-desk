@@ -24,13 +24,13 @@
   4. **Copilot Side Panel UI (~400px)** benchmarked against **Linear / Plain / Raycast / Superhuman**:
      - Warm-alabaster **Light Mode** default (`#FAFAFA` / `#FFFFFF`, `1px` neutral borders, restrained slate/indigo accent) + **Dark Mode** toggle.
      - **600ms debounced Auto-Analyze** with `AbortController` cancellation on rapid email switches, backend cache reuse, **Pause Auto-Analyze**, and manual **Re-analyze** (`force_refresh: true`).
-     - **Pinned Triage Header**: `Decision` badge (`Auto-Draft` / `Needs Staff` / `Refused`), primary + secondary cross-office `Office` badges, privacy redaction count (`N hidden`, clickable to toggle local redacted preview), repeat-sender indicator (`N prior`), cached indicator.
+     - **Triage header.** The standalone panel shows the decision and responsible offices in one line. Staff can inspect the redacted message and sender history there. In the console, the reading pane provides that context.
      - **Side panel tabs** (`Draft` and `Ask Policy`)
-       - `Draft` includes the editable **Reply**, the **Escalation Brief** for a staff handoff, official **Policy** sources, the **Dual-Language Reply** toggle for eligible emails, and sentence-level **Pre-Send Check** results in the **Proof** view.
+       - `Draft` includes the editable **Reply**, official policy sources, policy dates and fees, the **Dual-Language Reply** toggle for eligible emails, and sentence-level **Pre-Send Check** results in the **Proof** view.
        - `Ask Policy`: Context-bound follow-up Q&A thread (scoped per active email, with 2–3 intuitive suggestion chips) routed through `POST /api/emails/{id}/followup`.
      - **Sticky Bottom Action Bar**: Primary **`Insert into Outlook`** (copies into compose box — **never auto-sends**; falls back cleanly to clipboard copy if no reply box is open), secondary **`Verify Draft`** (**Pre-Send Check**), and lightweight **`Flag / Override`** popover (`PATCH /api/emails/{id}/review`).
 - **Non-Goals**:
-  - Wide-screen 3-pane Web Console, batch JSON upload UI, full **Sender Timeline** drawer, **Policy Gap** clustering, and **Shadow Replay** evaluator (**M3 — `SPEC-004`**).
+  - Wide-screen inbox, batch import, full **Sender Timeline**, and the **Policy Gap** and **Shadow Replay** API endpoints belong to M3.
   - The native Office.js Outlook add-in and Microsoft Graph authentication belong to a future enterprise integration. [ADR-0002](../docs/adr/0002-chrome-side-panel-pilot-over-outlook-addin.md)
   - Gmail adapter (deferred until after Outlook Web adapter ships).
   - Auto-sending emails or modifying Outlook DOM outside the active reply composer.
@@ -71,7 +71,6 @@ web/
     │   ├── copilot/             # Shared by the side panel and web console
     │   │   ├── CopilotPanel.tsx
     │   │   ├── TriageHeader.tsx
-    │   │   ├── EscalationBriefCard.tsx
     │   │   ├── DraftWorkspace.tsx
     │   │   ├── FollowupTab.tsx
     │   │   ├── ReviewPopover.tsx
@@ -171,8 +170,8 @@ export interface CopilotApiClient {
 - **AC-M2-02 (Safe Draft Insertion, Never Auto-Send)**: Calling `insertReplyDraft(text)` inserts plain text into the active `[contenteditable="true"][role="textbox"]` composer without executing injected HTML tags (`<script>`/`<img onerror>`), leaves any Send button untouched, and returns `{ok: false, method: "failed"}` when no composer is present.
 - **AC-M2-03 (Debounced Auto-Analyze & Abort)**: Switching across 3 emails within 300ms fires only 1 `analyzeEmail` call (for the final email after 600ms). Switching emails while a request is in flight aborts the previous `AbortSignal` and ignores stale responses.
 - **AC-M2-04 (Pause & Manual Re-Analyze)**: Turning off Auto-Analyze puts a newly selected email into `waiting_manual` without calling `analyzeEmail` until the user clicks **Analyze**; clicking **Re-analyze** passes `force_refresh: true`.
-- **AC-M2-05 (Pinned Triage Header Parity)**: Given an analyzed record with `decision: "human"`, `office: "registrar"`, secondary office `"international_student"`, 2 redacted private items, and `sender_history_count: 3`, `TriageHeader` displays the `Needs Staff` badge, both offices, `2 hidden`, and `3 prior`.
-- **AC-M2-06 (Escalation Brief Visibility)**: `EscalationBriefCard` renders extracted `details` and `missing_info` checklist items when `decision === "human"`, and stays hidden when `decision === "answered"`.
+- **AC-M2-05 (Selected email context).** In the standalone side panel, staff can inspect the selected email’s decision, responsible offices, privacy preview and sender history count. In the web console, the reading pane owns the incoming summary, original request highlights and privacy preview. The docked assistant focuses on the reply and its evidence.
+- **AC-M2-06 (Human review).** For a request needing both Registrar and International Student Services, show one compact human-review line naming both offices. Show each office once in that line. A human review has no separate escalation card or missing-information checklist. Verify that an answered email opens its draft and a refused email displays its refusal.
 - **AC-M2-07 (Pre-Send Check & Stale Invalidation)**: Clicking **Verify Draft** submits the current editable textarea text to `verifyDraft` and displays `supported` claims with clickable policy source links and `unsupported` claims highlighted as warnings. Editing the draft afterward marks the prior verification result stale until re-verified.
 - **AC-M2-08 (Dual-Language Reply Toggle)**: For a non-English email (e.g., `Chinese`), toggling `EN + Native` calls `analyzeEmail` with `include_native_summary: true`, displays the native summary alongside the authoritative English text and binding disclaimer, and inserts both when clicking **Insert into Outlook**.
 - **AC-M2-09 (Scoped Policy-Grounded Follow-Up)**: In `Ask Policy`, submitting a question calls `askFollowup(record.id, question)` and renders cited policy links (or refusal styling when `decision === "refused"`). Switching to a different email shows that email's own empty/separate thread without leaking messages across emails.

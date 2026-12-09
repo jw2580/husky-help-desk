@@ -9,7 +9,7 @@
 
 ## 1. Product Thesis & Positioning
 
-Husky Help Desk is a local, single-operator pilot for UW office staff who answer student email in Outlook Web. The Copilot drafts from official UW **Policies**, refers uncovered questions to staff, and leaves the decision to insert and send a **Reply** with the operator. The Web Console lets an office lead examine recurring escalations and estimate the effect of a proposed **Policy** change. Shared deployment, authentication, and tenant integration are outside M1–M3.
+Husky Help Desk is a local, single-operator pilot for UW office staff who answer student email in Outlook Web. The Copilot drafts from official UW **Policies**, refers uncovered questions to staff, and leaves the decision to insert and send a **Reply** with the operator. The web console provides the shared inbox and policy catalog. Office leads can use the API to examine recurring escalations and estimate the effect of a proposed policy change. Shared deployment, authentication, and tenant integration are outside M1–M3.
 
 | Design references | What this pilot emphasizes |
 |---|---|
@@ -49,7 +49,7 @@ The **Auto-Handled** queue is an operational view. Live inbox counts use the ori
 
 1. **CLI (`main.py`)** — Type a policy question for a local Ollama chat answer, or process an email batch with `python3 main.py data/testing.json`.
 2. **Chrome MV3 Side Panel** — The extension under `web/src/extension/` and the side panel under `web/src/entries/sidepanel.tsx` support single-email triage beside Outlook Web through a `MailPageAdapter`.
-   - Auto-triage card (**Decision**, primary and secondary **Offices**, urgency, **Private Data** redaction count, **Details**, and the **Escalation Brief**)
+   - One triage line for the decision and responsible offices, plus access to the privacy preview and sender history. The standalone side panel shows the incoming email summary and request excerpts.
    - Verified draft with clickable **Policy** source cards + 1-click insert into Outlook reply box (**never auto-sends**)
    - **Dual-Language Reply** toggle (authoritative English + student native-language summary)
    - **Pre-Send Check** button to verify staff-edited reply text against official **Policies**
@@ -59,7 +59,7 @@ The **Auto-Handled** queue is an operational view. Live inbox counts use the ori
    - Linear/Plain-style 3-pane Split Inbox (`Needs Action` / `Security Refused` / `Auto-Handled` / `Cross-Office`) with `J`/`K`/`E` keyboard flow and `⌘K` command palette
    - Batch JSON import with sequential analysis and reuse of cached results
    - **Sender Timeline** (prior records for the same `email_id`)
-   - **Policy** knowledge base management, **Policy Gap** clustering, and **Shadow Replay** evaluator
+   - **Policies** catalog with office and title filters, official source links, and catalog editing. Office leads can query **Policy Gap** clusters and **Shadow Replay** through FastAPI.
 
 ## 5. Visual & Interaction Principles
 
@@ -79,4 +79,4 @@ The **Auto-Handled** queue is an operational view. Live inbox counts use the ori
 |---|---|---|
 | **M1 — Core Seams & Backend API** | Stage-based model routing, BM25 `retrieve_policies`, **Pre-Send Check**, follow-up **Copilot** helper, **Escalation Brief**, FastAPI + SQLAlchemy storage, fingerprint cache | [02-m1-core-api-spec.md](02-m1-core-api-spec.md) |
 | **M2 — Outlook Chrome Side Panel** | Chrome MV3 Side Panel, `MailPageAdapter` (Outlook Web + local mock inbox), draft insert, **Pre-Send Check** highlights, follow-up Q&A, **Dual-Language Reply** toggle | [03-m2-outlook-copilot-spec.md](03-m2-outlook-copilot-spec.md) |
-| **M3 — Web Console & Policy Flywheel** | 3-pane Split Inbox (`J`/`K`/`E`, `⌘K`), batch pre-triage, **Sender Timeline**, **Policy Gap** clusters, **Shadow Replay** eval panel, `docker-compose` PostgreSQL | [04-m3-web-console-spec.md](04-m3-web-console-spec.md) |
+| **M3 — Web Console & Policy Flywheel** | Mail queues, incoming email summaries and request highlights, batch triage, sender history, policy catalog, analysis APIs for gaps and replay, PostgreSQL deployment | [04-m3-web-console-spec.md](04-m3-web-console-spec.md) |

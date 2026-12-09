@@ -5,7 +5,7 @@ We will ship the v1 Outlook Copilot as a Chrome Manifest V3 Side Panel extension
 ## Considered Options
 
 - **Native Outlook Web Add-in (`Office.js` + Graph API)**: Official API without DOM fragility and supports central M365 Admin rollout across Web/Desktop, but blocked for rapid 0→1 prototyping by institutional tenant sideloading policies, Graph OBO token complexity, and task-pane reloads on item switch. Deferred to a future enterprise integration behind the same backend API and adapter contract.
-- **Standalone Web App only**: Cleanest engineering and zero DOM scraping, but forces university staff to abandon Outlook for yet another inbox. Instead, we keep a lightweight shared Web Console strictly for batch triage, Sender Timelines, and Policy Gap Shadow Replay where a 400px side panel is too narrow.
+- **Standalone web app.** A web app supports batch triage, sender timelines and catalog editing. Staff handling one email at a time can use the Chrome side panel beside their existing Outlook inbox.
 
 ## Consequences
 

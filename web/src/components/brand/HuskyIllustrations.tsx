@@ -14,7 +14,7 @@ function sceneA11y(title?: string) {
     : ({ alt: "", "aria-hidden": true } as const);
 }
 
-/** Scene 1: Full-body Husky hugging a sealed cream envelope (select email / empty policies). */
+/** Husky holding an envelope for the mail reader and incoming-mail form. */
 export function HuskySceneSelectEmail({
   className = "h-44 w-auto sm:h-48",
   title,
@@ -44,8 +44,8 @@ export function HuskySceneAllCaughtUp({
   );
 }
 
-/** Scene 3: Full-body Husky thoughtfully comparing Old vs New policy sheets (Policy Impact). */
-export function HuskyScenePolicyDiff({
+/** Husky reading two documents in the policy catalog. */
+export function HuskyScenePolicies({
   className = "h-40 w-auto sm:h-44",
   title,
 }: SceneProps) {

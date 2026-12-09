@@ -36,7 +36,6 @@ interface DraftWorkspaceProps {
   dualLanguage: boolean;
   loadingNative: boolean;
   onToggleDualLanguage: (enabled: boolean) => void;
-  hideDetails?: boolean;
   verifying?: boolean;
   preSendResult?: DraftVerifyResponse | null;
   preSendStale?: boolean;
@@ -65,7 +64,6 @@ export function DraftWorkspace({
   dualLanguage,
   loadingNative,
   onToggleDualLanguage,
-  hideDetails = false,
   verifying = false,
   preSendResult = null,
   preSendStale = false,
@@ -101,9 +99,9 @@ export function DraftWorkspace({
 
   const details = record.details ?? record.escalation_brief?.details;
   const detailItems = useMemo(() => {
-    if (!details || hideDetails || isRefused) return [];
+    if (!details || isRefused) return [];
     return [...details.deadlines, ...details.fees, ...details.required_documents];
-  }, [details, hideDetails, isRefused]);
+  }, [details, isRefused]);
 
   const policyLinks =
     record.escalation_brief?.policy_links?.length > 0

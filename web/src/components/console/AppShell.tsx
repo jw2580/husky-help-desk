@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MotionConfig } from "motion/react";
 import {
   BookOpenText,
-  Files,
   IconContext,
   MagnifyingGlass,
   Moon,
@@ -13,39 +12,17 @@ import { DemoFixtureClient } from "../../adapters/api/demo";
 import { DEFAULT_API_BASE_URL, HttpCopilotClient } from "../../adapters/api/http";
 import type { CopilotApiClient } from "../../adapters/api/types";
 import { readLocalStorage, writeLocalStorage } from "../../lib/utils";
-import {
-  OFFICE_LABELS,
-  effectiveOffice,
-  type EmailRecord,
-  type PolicyGapCluster,
-  type PolicyRecord,
-} from "../../types/domain";
 import { HuskyBgSketch } from "../brand/HuskyIllustrations";
 import { HuskyAppIcon } from "../brand/HuskyMark";
 import { CommandPalette, type PaletteCommand } from "./CommandPalette";
-import { GapsReplayView } from "./GapsReplayView";
 import { OutlookInboxView, type QueueTab } from "./OutlookInboxView";
 import { PoliciesView } from "./PoliciesView";
 
-export type ConsoleView = "inbox" | "gaps" | "policies" | "sandbox";
+export type ConsoleView = "inbox" | "policies" | "sandbox";
 
 interface AppShellProps {
   clientOverride?: CopilotApiClient;
   initialView?: ConsoleView;
-}
-
-function normalizeView(view?: ConsoleView): "inbox" | "gaps" | "policies" {
-  if (view === "gaps") return "gaps";
-  if (view === "policies") return "policies";
-  return "inbox";
-}
-
-function resolveInitialView(override?: ConsoleView): "inbox" | "gaps" | "policies" {
-  if (override) return normalizeView(override);
-  const param = new URLSearchParams(window.location.search).get("view");
-  if (param === "gaps") return "gaps";
-  if (param === "policies") return "policies";
-  return "inbox";
 }
 
 function resolveInitialApiMode(): "http" | "demo" {
@@ -55,18 +32,11 @@ function resolveInitialApiMode(): "http" | "demo" {
   return readLocalStorage("hhd_api_mode", "demo") === "http" ? "http" : "demo";
 }
 
-function titleCase(text: string): string {
-  return text
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .map((word) => word[0].toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
-  const [view, setView] = useState<"inbox" | "gaps" | "policies">(() =>
-    resolveInitialView(initialView),
-  );
+  const [view, setView] = useState<"inbox" | "policies">(() => {
+    const entry = initialView ?? new URLSearchParams(window.location.search).get("view");
+    return entry === "policies" ? "policies" : "inbox";
+  });
   const [queueTab, setQueueTab] = useState<QueueTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [copilotOpen, setCopilotOpen] = useState(true);
@@ -74,12 +44,6 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [importTrigger, setImportTrigger] = useState(0);
   const [newEmailTrigger, setNewEmailTrigger] = useState(0);
-
-  const [replaySeed, setReplaySeed] = useState<{
-    policy: PolicyRecord;
-    recordIds?: number[];
-    seq: number;
-  } | null>(null);
 
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     readLocalStorage("hhd_theme", "light") === "dark" ? "dark" : "light",
@@ -141,55 +105,10 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
     [],
   );
 
-  const switchView = (next: "inbox" | "gaps" | "policies") => {
+  const switchView = (next: "inbox" | "policies") => {
     setView(next);
     setSearchQuery("");
   };
-
-  const openReplayWithPolicy = useCallback((policy: PolicyRecord, recordIds?: number[]) => {
-    setReplaySeed((prev) => ({ policy, recordIds, seq: (prev?.seq ?? 0) + 1 }));
-    setView("gaps");
-    setSearchQuery("");
-  }, []);
-
-  const handleOpenGapReplay = useCallback(
-    (cluster: PolicyGapCluster) => {
-      const clean = cluster.topic.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-      openReplayWithPolicy(
-        {
-          id: `${cluster.office}_${clean || "policy"}`,
-          office: cluster.office,
-          title: `${OFFICE_LABELS[cluster.office]} — ${titleCase(cluster.topic)} guidance`,
-          url: "https://www.washington.edu/",
-          text: `Official UW ${OFFICE_LABELS[cluster.office]} policy regarding ${cluster.topic}. `,
-        },
-        cluster.record_ids,
-      );
-    },
-    [openReplayWithPolicy],
-  );
-
-  const handleDraftPolicyForRecord = useCallback(
-    (record: EmailRecord) => {
-      const office = effectiveOffice(record);
-      const slug = record.subject
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "_")
-        .replace(/^_|_$/g, "")
-        .slice(0, 28);
-      openReplayWithPolicy(
-        {
-          id: `${office}_${slug || "policy"}`,
-          office,
-          title: record.subject,
-          url: "https://www.washington.edu/",
-          text: "",
-        },
-        [record.id],
-      );
-    },
-    [openReplayWithPolicy],
-  );
 
   const commands = useMemo<PaletteCommand[]>(
     () => [
@@ -199,13 +118,6 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
         label: "Go to Outlook Mail",
         keywords: "inbox queue email triage",
         onSelect: () => switchView("inbox"),
-      },
-      {
-        id: "nav-gaps",
-        group: "Navigate",
-        label: "Go to Policy Impact & Gaps",
-        keywords: "flywheel shadow replay kpi lift",
-        onSelect: () => switchView("gaps"),
       },
       {
         id: "nav-policies",
@@ -306,15 +218,10 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
     [copilotOpen, theme, apiMode, clientOverride, toggleTheme],
   );
 
-  const searchPlaceholder =
-    view === "inbox"
-      ? "Search mail"
-      : view === "gaps"
-        ? "Filter policy gaps"
-        : "Search official policies";
+  const searchPlaceholder = view === "inbox" ? "Search mail" : "Search official policies";
 
   const navItems: Array<{
-    id: "inbox" | "gaps" | "policies";
+    id: "inbox" | "policies";
     label: string;
     renderIcon: () => React.ReactNode;
   }> = [
@@ -322,11 +229,6 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
       id: "inbox",
       label: "Mail",
       renderIcon: () => <Tray weight="duotone" className="h-[18px] w-[18px] shrink-0" />,
-    },
-    {
-      id: "gaps",
-      label: "Policy Impact",
-      renderIcon: () => <Files weight="duotone" className="h-[18px] w-[18px] shrink-0" />,
     },
     {
       id: "policies",
@@ -558,22 +460,12 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
                   importTrigger={importTrigger}
                   newEmailTrigger={newEmailTrigger}
                   shortcutsDisabled={paletteOpen}
-                  onOpenGapReplay={handleOpenGapReplay}
-                  onDraftPolicyForRecord={handleDraftPolicyForRecord}
-                />
-              )}
-              {view === "gaps" && (
-                <GapsReplayView
-                  apiClient={apiClient}
-                  searchQuery={searchQuery}
-                  draftSeed={replaySeed}
                 />
               )}
               {view === "policies" && (
                 <PoliciesView
                   apiClient={apiClient}
                   searchQuery={searchQuery}
-                  onTestInReplay={(policy) => openReplayWithPolicy(policy)}
                 />
               )}
             </main>

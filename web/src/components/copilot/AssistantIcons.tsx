@@ -13,7 +13,6 @@ import {
   PencilSimpleLine,
   ShieldCheck,
   UserFocus,
-  WarningOctagon,
 } from "@phosphor-icons/react";
 import type { Decision, Office } from "../../types/domain";
 import { HuskyAvatar } from "../brand/HuskyMark";
@@ -145,8 +144,4 @@ export function ProofShieldGlyph({ className = "h-4 w-4" }: { className?: string
 
 export function TimelineGlyph({ className = "h-4 w-4" }: { className?: string }) {
   return <ClockCounterClockwise weight="duotone" className={`shrink-0 ${className}`} aria-hidden="true" />;
-}
-
-export function EscalationBeaconGlyph({ className = "h-4 w-4" }: { className?: string }) {
-  return <WarningOctagon weight="duotone" className={`shrink-0 ${className}`} aria-hidden="true" />;
 }

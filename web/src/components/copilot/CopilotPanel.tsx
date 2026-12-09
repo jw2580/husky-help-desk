@@ -23,7 +23,6 @@ import {
   TimelineGlyph,
 } from "./AssistantIcons";
 import { DraftWorkspace } from "./DraftWorkspace";
-import { EscalationBriefCard } from "./EscalationBriefCard";
 import { FollowupTab } from "./FollowupTab";
 import { ReviewPopover } from "./ReviewPopover";
 import { TriageHeader } from "./TriageHeader";
@@ -203,7 +202,7 @@ export function CopilotPanel({
         ? "Looking up UW policy…"
         : copilot.phase === "loading" || copilot.phase === "debouncing"
           ? "Analyzing message…"
-          : "Grounded in UW Policy";
+          : null;
 
   useEffect(() => {
     setReviewOpen(false);
@@ -220,14 +219,6 @@ export function CopilotPanel({
     e.preventDefault();
     onChangeApiBaseUrl?.(urlDraft.trim());
     setSettingsOpen(false);
-  };
-
-  const handleAppendMissingQuestions = (items: string[]) => {
-    if (items.length === 0) return;
-    const bullets = items.map((item) => `- ${item}`).join("\n");
-    const addition = `\n\nTo help our staff review your request without delay, please reply with:\n${bullets}`;
-    copilot.setDraftText(`${copilot.draftText.trimEnd()}${addition}`);
-    triggerNod();
   };
 
   const handleVerify = async () => {
@@ -296,19 +287,11 @@ export function CopilotPanel({
                   </button>
                 )}
               </div>
-              <div
-                className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium"
-                style={{ color: isComputing ? "var(--uw-purple)" : "var(--ink-muted)" }}
-              >
-                <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{
-                    background: isComputing ? "var(--uw-gold)" : "var(--answered-ink)",
-                  }}
-                  aria-hidden="true"
-                />
-                <span className="truncate">{liveSubtitle}</span>
-              </div>
+              {liveSubtitle && (
+                <div className="mt-0.5 truncate text-[11px] font-medium text-[var(--uw-purple)]" role="status">
+                  {liveSubtitle}
+                </div>
+              )}
             </div>
           </div>
 
@@ -515,12 +498,7 @@ export function CopilotPanel({
 
         {copilot.phase === "ready" && copilot.record && (
           <>
-            <TriageHeader
-              record={copilot.record}
-              hasReadingPane={hasReadingPane}
-              hidePriorCount={Boolean(contextPanel)}
-              onClickPrior={contextPanel ? () => setActiveTab("context") : undefined}
-            />
+            {!hasReadingPane && <TriageHeader record={copilot.record} />}
 
             {/* Segmented Mode Control */}
             <div className="shrink-0 border-b px-3 py-2" style={{ borderColor: "var(--divider)" }}>
@@ -564,38 +542,6 @@ export function CopilotPanel({
                   key={copilot.record.email_key}
                   className="hhd-scroll flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-2.5"
                 >
-                  {effectiveDecision === "refused" && (
-                    <div
-                      className="rounded-[10px] border-l-[3px] px-3 py-2"
-                      style={{
-                        background: "var(--refused-bg)",
-                        borderLeftColor: "var(--refused-ink)",
-                        boxShadow: "inset 0 0 0 1px var(--refused-border)",
-                      }}
-                    >
-                      <div
-                        className="text-[11px] font-semibold tracking-[0.03em] uppercase"
-                        style={{ color: "var(--refused-ink)" }}
-                      >
-                        Private-data request blocked
-                      </div>
-                      <p
-                        className="mt-0.5 mb-0 text-[12px] leading-snug"
-                        style={{ color: "var(--ink-primary)" }}
-                      >
-                        {copilot.record.staff_note} Policy lookup was skipped.
-                      </p>
-                    </div>
-                  )}
-
-                  {effectiveDecision === "human" && (
-                    <EscalationBriefCard
-                      key={copilot.record.email_key}
-                      brief={copilot.record.escalation_brief}
-                      onAppendMissingQuestions={handleAppendMissingQuestions}
-                    />
-                  )}
-
                   <DraftWorkspace
                     record={copilot.record}
                     effectiveDecision={effectiveDecision}
@@ -607,7 +553,6 @@ export function CopilotPanel({
                     dualLanguage={copilot.dualLanguage}
                     loadingNative={copilot.loadingNative}
                     onToggleDualLanguage={(val) => void copilot.toggleDualLanguage(val)}
-                    hideDetails={effectiveDecision === "human"}
                     verifying={copilot.verifying}
                     preSendResult={copilot.preSendResult}
                     preSendStale={copilot.preSendStale}

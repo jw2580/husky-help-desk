@@ -4,7 +4,7 @@ This frontend incorporates structural UI patterns and open-source icon assets un
 
 ## 1. shadcn/ui (`v3` Mail Example Structural Patterns)
 - Source: https://github.com/shadcn-ui/ui/tree/v3/apps/www/app/(app)/examples/mail
-- Used for: Three-pane connected workbench proportions, resizable split divider pattern, compact mail list card typography, and continuous docked reply composer layout adapted to React 19 + Tailwind v4.
+- Used for: Three-pane connected workbench proportions, resizable split divider pattern, compact mail list card typography, and docked reply composer layout adapted to React 19 + Tailwind v4.
 - License: MIT License
 
 ```text

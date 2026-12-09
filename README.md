@@ -4,7 +4,7 @@ Husky Help Desk helps UW office staff answer student email from official policy 
 
 [![Watch the 3-minute 18-second Husky Help Desk walkthrough](docs/demo/thumbnail.jpg)](docs/demo/husky-help-desk.mp4?raw=1)
 
-The 3-minute 18-second walkthrough uses synthetic mail. It includes live local-model answers, staff review and replay in the demo inbox, and a Chrome extension insertion on a local Outlook-format test page.
+This earlier walkthrough uses synthetic mail to show a local-model answer, draft verification and insertion into a local Outlook-format test page. Follow the steps below for the current Mail and Policies screens.
 
 ## Try the staff console
 
@@ -18,9 +18,9 @@ npm --prefix web run dev
 Open the Demo URL below. The inbox contains synthetic emails and prepared analyses. You can try this walkthrough without an API server, Ollama, or an Outlook account. [Open Demo mode](http://localhost:5173/?demo=1)
 
 1. In **Mail**, select **Official transcript fee and pickup**. Read the incoming email summary above the message. The highlighted question shows where the student asks about both price and pickup. Open **Official policy sources** to check the evidence for the draft, or switch to the redacted view to inspect the text used for policy lookup.
-2. Open **Ask Policy** for a follow-up about the selected email. In the draft, try changing the fee to an unsupported amount, then select **Verify Draft**. Review the flagged sentence and correct it. Open **Reply** and choose **Insert into Outlook** to place the text in the simulated composer. Staff control sending.
-3. Open a **Needs Action** email to see the office, supporting details, and escalation brief. Staff can review a draft or record an override. The sender timeline and review history help the next staff member pick up the case.
-4. Open **Policy Impact**, select a recurring gap, and run **Shadow Replay** with a proposed policy. Inspect which decisions changed before saving an edit in **Policies**. In Demo mode these results come from a fixture-based simulation.
+2. Open **Ask Policy** for a follow-up about the selected email. In the draft, try changing the fee to an unsupported amount, then select **Verify Draft**. Review the flagged sentence and correct it. Choose **Insert into Outlook** to open the simulated reply with that draft, or **Reply** to write from scratch. Staff control sending.
+3. Open a **Needs Action** email. The review line names the offices responsible for handling it. Use **Context** to see the sender timeline and prior review decisions, or record an override if the routing needs to change.
+4. In **Policies**, find a policy by office or title, read its wording and open the official source. Staff can create and edit entries in the local catalog.
 
 Use the inbox’s **More actions** menu to simulate an incoming email or import a JSON batch. The included ten-email file contains supported questions, requests needing staff judgment, and a private-data request. [Sample batch](data/testing.json)
 
@@ -65,7 +65,7 @@ Each batch email appends one record to `data/history.json`, including repeat run
 
 This is a single-operator local pilot. Keep both model providers on their default local Ollama settings when handling private text. The CLI history, API database, and staff history export contain the original messages and extracted identifiers. The API uses SQLite by default. Its pilot endpoints have no sign-in. [Storage decision](docs/adr/0001-private-data-in-history-not-private-records.md) · [Provider settings](docs/adr/0003-pluggable-llm-provider-with-local-privacy-firewall.md)
 
-Live analysis, Ask Policy, and Verify Draft use the official text loaded from `data/policies.json` when the API starts. **Publish Policy** saves a staff-authored version to the SQL catalog for review and Shadow Replay. An update to the official file takes effect for live replies when the API restarts. [Official policy file](data/policies.json) · [API contract](specs/02-m1-core-api-spec.md)
+Live analysis, Ask Policy and Verify Draft use the official text loaded from `data/policies.json` at API startup. The **Policies** editor saves staff changes in the SQL catalog. The API can identify recurring gaps and run a proposed change against historical emails. To change the official evidence used for live replies, update the official file and restart the API. [Official policy file](data/policies.json) · [Policy API](specs/02-m1-core-api-spec.md) · [Analysis endpoints](specs/04-m3-web-console-spec.md#3-interfaces--seams)
 
 ## Verify the project
 

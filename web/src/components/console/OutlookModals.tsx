@@ -2,6 +2,7 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { CircleNotch, X } from "@phosphor-icons/react";
 import { SAMPLE_EMAILS } from "../../data/sampleEmails";
 import type { ActiveEmail } from "../../types/domain";
+import { HuskySceneSelectEmail } from "../brand/HuskyIllustrations";
 
 function parseEmailBatch(raw: string): ActiveEmail[] {
   const parsed: unknown = JSON.parse(raw);
@@ -225,25 +226,18 @@ export function SimulateEmailModal({ open, onClose, onCreate }: SimulateEmailMod
         aria-modal="true"
         aria-label="Simulate incoming student email"
         onSubmit={(e) => void handleSubmit(e)}
-        className="apple-glass-popover w-full max-w-md rounded-[18px] p-5"
+        className="apple-glass-popover max-h-full w-full max-w-md overflow-y-auto rounded-[18px] p-5"
       >
-        <div className="mb-4 flex items-start justify-between">
-          <div>
-            <h2
-              className="font-display m-0 text-[16px] font-semibold"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              Simulate incoming email
-            </h2>
-            <p className="mt-0.5 mb-0 text-[12px]" style={{ color: "var(--ink-muted)" }}>
-              Test live local redaction and policy triage on a new message.
-            </p>
-          </div>
+        <div className="mb-4 flex items-center gap-3">
+          <HuskySceneSelectEmail className="h-16 w-auto shrink-0" />
+          <h2 className="font-display m-0 flex-1 text-[17px] font-semibold text-[var(--ink-primary)]">
+            Simulate incoming email
+          </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close new email modal"
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-hover)]"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center self-start rounded-full transition-colors hover:bg-[var(--bg-hover)]"
             style={{ color: "var(--ink-muted)" }}
           >
             <X weight="duotone" className="h-4 w-4" />

@@ -18,7 +18,7 @@
   4. **`api/` (FastAPI + SQLAlchemy backend)**: Persistent storage behind a `Repository` seam (SQLite default, PostgreSQL via `DATABASE_URL`), email fingerprint caching (avoids slow duplicate inference), batch pre-triage endpoint, staff review/override tracking, **Sender Timeline** query, policy CRUD seeded from `data/policies.json`, and `history.json` export.
 - **Non-Goals**:
   - Chrome extension / Outlook DOM scraping (**M2**) and React Web UI (**M3**).
-  - **Policy Gap** clustering UI and **Shadow Replay** UI (**M3**; M1 stores the underlying `left_out`, `decision`, and override fields needed by M3).
+  - M3 owns the **Policy Gap** and **Shadow Replay** analysis endpoints. They use the `left_out`, `decision`, and override fields stored by M1.
   - Auto-sending emails over SMTP/Microsoft Graph.
   - Authentication / M365 SSO (local single-tenant pilot; CORS restricted by config).
   - Modifying protected files `score.py` or `llm/utils.py`.

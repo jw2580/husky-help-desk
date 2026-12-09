@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowBendUpLeft,
-  ArrowRight,
-  ArrowsClockwise,
   ArrowsLeftRight,
   CaretDown,
   CaretRight,
@@ -39,7 +37,6 @@ import {
   type EmailRecord,
   type ListEmailsParams,
   type Office,
-  type PolicyGapCluster,
 } from "../../types/domain";
 import {
   HuskySceneAllCaughtUp,
@@ -52,6 +49,7 @@ import {
 import { CopilotPanel, type CopilotTabId } from "../copilot/CopilotPanel";
 import { BatchImportModal, SimulateEmailModal } from "./OutlookModals";
 import { PrivacyXrayBody } from "./PrivacyXrayBody";
+import { TriageLine } from "../copilot/TriageHeader";
 import { EmailSummary } from "../copilot/EmailIntake";
 import { SplitHandle } from "./SplitHandle";
 
@@ -70,8 +68,6 @@ interface OutlookInboxViewProps {
   importTrigger: number;
   newEmailTrigger: number;
   shortcutsDisabled: boolean;
-  onOpenGapReplay: (cluster: PolicyGapCluster) => void;
-  onDraftPolicyForRecord: (record: EmailRecord) => void;
 }
 
 const OFFICES = Object.keys(OFFICE_LABELS) as Office[];
@@ -150,8 +146,6 @@ export function OutlookInboxView({
   importTrigger,
   newEmailTrigger,
   shortcutsDisabled,
-  onOpenGapReplay,
-  onDraftPolicyForRecord,
 }: OutlookInboxViewProps) {
   const [foldersOpen, setFoldersOpen] = useState(false);
   const [officesExpanded, setOfficesExpanded] = useState(true);
@@ -179,7 +173,6 @@ export function OutlookInboxView({
 
   const [counts, setCounts] = useState<EmailListCounts>(EMPTY_COUNTS);
   const [items, setItems] = useState<EmailRecord[]>([]);
-  const [gaps, setGaps] = useState<PolicyGapCluster[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
 
@@ -189,8 +182,7 @@ export function OutlookInboxView({
   const [readIds, setReadIds] = useState<Record<number, boolean>>({});
 
   const [redactedView, setRedactedView] = useState(false);
-  // Continuous Reply composer stays docked cleanly whenever an email is selected (shadcn Mail + Missive flow)
-  const [composerOpen, setComposerOpen] = useState(true);
+  const [composerExpanded, setComposerExpanded] = useState(false);
   const [composerText, setComposerText] = useState("");
   const [justInserted, setJustInserted] = useState(false);
   const [sentNotice, setSentNotice] = useState(false);
@@ -207,29 +199,35 @@ export function OutlookInboxView({
 
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const replyButtonRef = useRef<HTMLButtonElement | null>(null);
   const selectedIdRef = useRef<number | null>(selectedId);
   selectedIdRef.current = selectedId;
   const insertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastImportTrigger = useRef(importTrigger);
   const lastNewEmailTrigger = useRef(newEmailTrigger);
 
+  const focusReplyComposer = useCallback(() => {
+    setComposerExpanded(true);
+    setNarrowPane("reading");
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }, []);
+
   const mailAdapter = useMemo(
     () =>
       new MockInboxAdapter(null, (text) => {
-        setComposerOpen(true);
+        focusReplyComposer();
         setComposerText(text);
         setSentNotice(false);
         setJustInserted(true);
-        setNarrowPane("reading");
         if (insertTimerRef.current) clearTimeout(insertTimerRef.current);
         insertTimerRef.current = setTimeout(() => setJustInserted(false), 1200);
       }),
-    [],
+    [focusReplyComposer],
   );
 
   useEffect(() => {
-    mailAdapter.setComposerState({ open: composerOpen, text: composerText });
-  }, [composerOpen, composerText, mailAdapter]);
+    mailAdapter.setComposerState({ open: selectedId !== null, text: composerText });
+  }, [selectedId, composerText, mailAdapter]);
 
   useEffect(() => {
     return () => {
@@ -296,29 +294,11 @@ export function OutlookInboxView({
     [apiClient, queryParams],
   );
 
-  const loadGaps = useCallback(
-    async (signal?: AbortSignal) => {
-      try {
-        const res = await apiClient.getPolicyGaps(signal);
-        if (!signal?.aborted) setGaps(res.gaps);
-      } catch {
-        // Non-blocking context lookup.
-      }
-    },
-    [apiClient],
-  );
-
   useEffect(() => {
     const controller = new AbortController();
     void loadList(controller.signal);
     return () => controller.abort();
   }, [loadList]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadGaps(controller.signal);
-    return () => controller.abort();
-  }, [loadGaps, counts.all, counts.needs_action]);
 
   const loadDetail = useCallback(
     async (id: number, signal?: AbortSignal) => {
@@ -359,7 +339,8 @@ export function OutlookInboxView({
 
   useEffect(() => {
     setComposerText("");
-    setComposerOpen(Boolean(activeRecord));
+    setComposerExpanded(false);
+    setJustInserted(false);
     setSentNotice(false);
     setRedactedView(false);
     if (!activeRecord) {
@@ -406,9 +387,8 @@ export function OutlookInboxView({
       if (selectedIdRef.current === updated.id) {
         void loadDetail(updated.id);
       }
-      void loadGaps();
     },
-    [loadList, loadDetail, loadGaps],
+    [loadList, loadDetail],
   );
 
   const handleQuickApprove = useCallback(
@@ -489,7 +469,6 @@ export function OutlookInboxView({
     const firstId = res.records[0]?.id ?? null;
     await loadList(undefined, firstId);
     if (firstId !== null) setSelectedId(firstId);
-    void loadGaps();
   };
 
   const handleSimulateEmail = async (email: ActiveEmail) => {
@@ -499,7 +478,6 @@ export function OutlookInboxView({
     setOfficeFilter("all");
     await loadList(undefined, created.id);
     setSelectedId(created.id);
-    void loadGaps();
   };
 
   const handleAssistantToolbarClick = () => {
@@ -508,12 +486,6 @@ export function OutlookInboxView({
       return;
     }
     onToggleCopilot();
-  };
-
-  const focusReplyComposer = () => {
-    setComposerOpen(true);
-    setNarrowPane("reading");
-    requestAnimationFrame(() => composerRef.current?.focus());
   };
 
   const folders: Array<{ id: QueueTab; shortLabel: string; label: string; count: number; dot?: string }> = [
@@ -527,22 +499,10 @@ export function OutlookInboxView({
   const hideRowDecisionDot =
     queueTab === "needs_action" || queueTab === "refused" || queueTab === "answered";
 
-  const activeDec = activeRecord ? effectiveDecision(activeRecord) : null;
-  const activeOff = activeRecord ? effectiveOffice(activeRecord) : null;
-  const activeSecondaryOffices = activeRecord?.escalation_brief?.secondary_offices ?? [];
   const activePrivateCount = activeRecord ? countPrivateDataItems(activeRecord.private_data) : 0;
   const senderTimeline = detail && detail.id === selectedId ? detail.sender_timeline : [];
   const reviewActions = detail && detail.id === selectedId ? detail.review_actions : [];
   const hasFiltersActive = searchQuery.trim() !== "" || officeFilter !== "all";
-
-  const matchedGap = useMemo(() => {
-    if (!activeRecord || activeDec !== "human") return null;
-    return (
-      gaps.find((g) => g.record_ids.includes(activeRecord.id)) ??
-      gaps.find((g) => g.office === activeOff && g.count >= 2) ??
-      null
-    );
-  }, [activeRecord, activeDec, activeOff, gaps]);
 
   const copilotContextSlot = activeRecord ? (
     <div className="flex flex-col gap-4 text-[12.5px]">
@@ -679,31 +639,33 @@ export function OutlookInboxView({
           </p>
         </div>
       </section>
-
-      {activeDec === "human" && (
-        <section className="border-t pt-3" style={{ borderColor: "var(--border-hairline)" }}>
-          <button
-            type="button"
-            onClick={() =>
-              matchedGap ? onOpenGapReplay(matchedGap) : onDraftPolicyForRecord(activeRecord)
-            }
-            className="inline-flex cursor-pointer items-center gap-1.5 text-[12.5px] font-medium hover:underline"
-            style={{ color: "var(--uw-purple)" }}
-          >
-            <span>
-              {matchedGap
-                ? `Preview policy impact for “${matchedGap.topic}” (${matchedGap.count})`
-                : "Draft policy in Policy Impact"}
-            </span>
-            <ArrowRight weight="duotone" className="h-4 w-4" />
-          </button>
-        </section>
-      )}
     </div>
   ) : null;
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+      {listError && (
+        <div
+          role="alert"
+          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-[12.5px]"
+          style={{ background: "var(--refused-bg)", borderColor: "var(--divider)" }}
+        >
+          <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: "var(--refused-ink)" }}>
+            <WarningOctagon weight="duotone" className="h-4 w-4" />
+            Unable to load queue
+          </span>
+          <span className="min-w-0 flex-1 break-words" style={{ color: "var(--ink-secondary)" }}>
+            {listError}
+          </span>
+          <button
+            type="button"
+            onClick={() => void loadList()}
+            className="apple-btn-secondary h-8 cursor-pointer rounded-[8px] px-3"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* Narrow-screen Switcher (< 1280px, keeps all mounted panels in DOM) */}
       <div
         role="group"
@@ -1061,29 +1023,7 @@ export function OutlookInboxView({
             aria-label="Inbox messages"
             className="hhd-scroll flex flex-1 flex-col gap-1.5 overflow-y-auto p-2.5"
           >
-            {listError ? (
-              <div
-                role="alert"
-                className="apple-card flex flex-col gap-2.5 border-l-[3px] p-3.5 text-[12px]"
-                style={{ borderLeftColor: "var(--refused-ink)" }}
-              >
-                <div className="flex items-center gap-2 font-semibold" style={{ color: "var(--refused-ink)" }}>
-                  <WarningOctagon weight="duotone" className="h-5 w-5 shrink-0" />
-                  <span>Unable to load queue</span>
-                </div>
-                <p className="m-0 leading-relaxed" style={{ color: "var(--ink-secondary)" }}>
-                  {listError}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void loadList()}
-                  className="apple-btn-secondary inline-flex h-8 w-fit cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-medium"
-                >
-                  <ArrowsClockwise weight="duotone" className="h-4 w-4" />
-                  Retry
-                </button>
-              </div>
-            ) : loadingList ? (
+            {listError ? null : loadingList ? (
               <div className="flex flex-col gap-2" aria-busy="true" aria-label="Loading queue">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <div key={n} className="hhd-skeleton h-[96px] rounded-[10px]" />
@@ -1283,7 +1223,7 @@ export function OutlookInboxView({
           style={{ background: "var(--divider)" }}
         />
 
-        {/* Column 2: Reading Display + Continuous Docked Reply Workspace */}
+        {/* Column 2: Reading pane */}
         <section
           aria-label="Reading pane"
           className={`${
@@ -1317,7 +1257,10 @@ export function OutlookInboxView({
               <button
                 type="button"
                 disabled={!activeRecord}
+                ref={replyButtonRef}
                 onClick={focusReplyComposer}
+                aria-expanded={composerExpanded}
+                aria-controls="sandbox-reply"
                 className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium disabled:opacity-40"
                 title="Focus Outlook reply composer"
               >
@@ -1395,26 +1338,8 @@ export function OutlookInboxView({
             </div>
           </div>
 
-          {/* Body + Continuous Docked Reply */}
-          {listError ? (
-            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-              <WarningOctagon weight="duotone" className="mb-3 h-10 w-10" style={{ color: "var(--refused-ink)" }} />
-              <p className="font-display m-0 text-[15px] font-semibold" style={{ color: "var(--ink-primary)" }}>
-                Could not connect to mailbox
-              </p>
-              <p className="mt-1 mb-4 max-w-sm text-[12.5px]" style={{ color: "var(--ink-muted)" }}>
-                {listError}
-              </p>
-              <button
-                type="button"
-                onClick={() => void loadList()}
-                className="apple-btn-secondary inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-[8px] px-4 text-[12.5px] font-medium"
-              >
-                <ArrowsClockwise weight="duotone" className="h-4 w-4" />
-                Retry
-              </button>
-            </div>
-          ) : loadingList && !activeRecord ? (
+          {/* Message and reply */}
+          {listError ? null : loadingList && !activeRecord ? (
             <div className="mx-auto flex w-full max-w-[68ch] flex-1 flex-col gap-4 px-6 py-7">
               <div className="hhd-skeleton h-7 w-2/3 rounded-[8px]" />
               <div className="hhd-skeleton h-10 w-1/2 rounded-[8px]" />
@@ -1476,58 +1401,11 @@ export function OutlookInboxView({
                     >
                       {activeRecord.subject}
                     </h2>
-                    {activeOff && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <span
-                          className="inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-semibold"
-                          style={{
-                            background: "var(--accent-soft)",
-                            color: "var(--uw-purple)",
-                          }}
-                        >
-                          <OfficeGlyph office={activeOff} className="h-4 w-4" />
-                          {OFFICE_LABELS[activeOff]}
-                        </span>
-                        {activeSecondaryOffices.length > 0 && (
-                          <span
-                            className="inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium"
-                            style={{
-                              background: "var(--uw-gold-soft)",
-                              color: "var(--uw-gold)",
-                              boxShadow: "inset 0 0 0 1px var(--uw-gold-border)",
-                            }}
-                          >
-                            <CrossOfficeHandoffGlyph className="h-3.5 w-3.5" />
-                            + {activeSecondaryOffices.map((o) => OFFICE_LABELS[o]).join(", ")}
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    <div className="mt-2">
+                      <TriageLine record={activeRecord} />
+                    </div>
                   </div>
                 </div>
-
-                {!copilotOpen && activeDec && (
-                  <div
-                    className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-[12px]"
-                    style={{ borderColor: "var(--border-hairline)" }}
-                  >
-                    <span className="inline-flex items-center gap-2 truncate" style={{ color: "var(--ink-secondary)" }}>
-                      <span
-                        className="h-1.5 w-1.5 shrink-0 rounded-full"
-                        style={{ background: decisionDot(activeDec).color }}
-                      />
-                      <span className="truncate">{activeRecord.staff_note}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleAssistantToolbarClick}
-                      className="shrink-0 cursor-pointer font-medium hover:underline"
-                      style={{ color: "var(--uw-purple)" }}
-                    >
-                      Open Assistant →
-                    </button>
-                  </div>
-                )}
               </header>
 
               {/* Clean Scrollable Student Email Body */}
@@ -1549,8 +1427,9 @@ export function OutlookInboxView({
                 </div>
               </div>
 
-              {/* Continuous Docked Reply Workspace (eliminates empty middle void) */}
               <div
+                id="sandbox-reply"
+                hidden={!composerExpanded}
                 className="mt-auto shrink-0 border-t px-5 py-3 sm:px-6"
                 style={{
                   borderColor: "var(--divider)",
@@ -1596,7 +1475,7 @@ export function OutlookInboxView({
                       setComposerText(e.target.value);
                       setSentNotice(false);
                     }}
-                    placeholder={`Reply to ${displayName(activeRecord.email_id)}, or click Insert into Outlook from Husky Assistant…`}
+                    placeholder="Write a reply…"
                     className="hhd-scroll block w-full resize-y border-0 bg-transparent px-3.5 py-2.5 text-[13px] leading-[1.6] outline-none"
                     style={{ color: "var(--ink-primary)" }}
                   />
@@ -1618,19 +1497,20 @@ export function OutlookInboxView({
                         <PaperPlaneTilt weight="duotone" className="h-4 w-4" />
                         Send
                       </button>
-                      {composerText && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setComposerText("");
-                            setSentNotice(false);
-                          }}
-                          className="h-8 cursor-pointer rounded-[8px] px-2.5 text-[12px] transition-colors hover:bg-[var(--bg-hover)]"
-                          style={{ color: "var(--ink-muted)" }}
-                        >
-                          Discard
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setComposerText("");
+                          setSentNotice(false);
+                          setJustInserted(false);
+                          setComposerExpanded(false);
+                          replyButtonRef.current?.focus();
+                        }}
+                        className="h-8 cursor-pointer rounded-[8px] px-2.5 text-[12px] transition-colors hover:bg-[var(--bg-hover)]"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        Discard
+                      </button>
                     </div>
                     <span className="text-[11px]" style={{ color: "var(--ink-muted)" }}>
                       {sentNotice ? (
@@ -1674,7 +1554,7 @@ export function OutlookInboxView({
 
         {/* Column 3: Docked Husky Assistant */}
         <div
-          className={`h-full min-w-0 shrink-0 overflow-hidden ${
+          className={`h-full min-w-0 shrink-0 flex-col overflow-hidden ${
             narrowPane === "assistant"
               ? "flex flex-1 xl:flex-none xl:w-[var(--a-width)]"
               : copilotOpen
@@ -1683,7 +1563,12 @@ export function OutlookInboxView({
           }`}
           style={{ ["--a-width" as string]: `${assistantWidth}px` }}
         >
-          <div className="h-full w-full">
+          {narrowPane === "assistant" && activeRecord && (
+            <div className="shrink-0 px-4 pt-2 xl:hidden">
+              <TriageLine record={activeRecord} />
+            </div>
+          )}
+          <div className="min-h-0 w-full flex-1">
             <CopilotPanel
               mailAdapter={mailAdapter}
               apiClient={apiClient}
@@ -1691,7 +1576,7 @@ export function OutlookInboxView({
               onToggleTheme={onToggleTheme}
               hydratedRecord={hydratedRecord}
               onRecordMutated={handleRecordMutated}
-              liveComposerText={composerOpen ? composerText : null}
+              liveComposerText={composerExpanded ? composerText : null}
               compactHeader
               hasReadingPane
               contextPanel={copilotContextSlot}

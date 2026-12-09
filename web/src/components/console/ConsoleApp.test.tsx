@@ -6,6 +6,48 @@ import { AppShell } from "./AppShell";
 import { PrivacyXrayBody } from "./PrivacyXrayBody";
 
 describe("M3 Web Console (AC-M3-05..08)", () => {
+  it("shows one catalog error and recovers both the list and the reader with one retry", async () => {
+    const user = userEvent.setup();
+    const client = new DemoFixtureClient();
+    vi.spyOn(client, "listPolicies").mockRejectedValueOnce(new Error("Catalog unavailable."));
+    render(<AppShell clientOverride={client} initialView="policies" />);
+
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(1));
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Catalog unavailable.");
+    expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("article")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("opens the sandbox reply composer only for Reply or draft insertion", async () => {
+    const user = userEvent.setup();
+    render(<AppShell clientOverride={new DemoFixtureClient()} initialView="inbox" />);
+
+    const draft = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: /Reply draft/i });
+    const composerName = { name: "Outlook reply composer" };
+    expect(screen.queryByRole("textbox", composerName)).toBeNull();
+
+    const reply = screen.getByRole("button", { name: "Reply" });
+    await user.click(reply);
+    const blankReply = await screen.findByRole("textbox", composerName);
+    await waitFor(() => expect(blankReply).toHaveFocus());
+    expect(blankReply).toHaveValue("");
+    await user.type(blankReply, "Manual reply");
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("textbox", composerName)).toBeNull();
+    expect(reply).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: /Insert into Outlook/i }));
+    const inserted = await screen.findByRole("textbox", composerName);
+    expect(inserted).toHaveValue(draft.value);
+    await waitFor(() => expect(inserted).toHaveFocus());
+    const rows = within(screen.getByRole("listbox", { name: "Inbox messages" })).getAllByRole("option");
+    await user.click(rows[1]);
+    expect(screen.queryByRole("textbox", composerName)).toBeNull();
+  });
+
   it("summarizes the selected email and marks its exact original requests only in the original view", async () => {
     const user = userEvent.setup();
     const client = new DemoFixtureClient();
@@ -150,81 +192,52 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     });
   });
 
-  it("flows from Policy Gap card -> Shadow Replay lift & regressions -> Publish Policy (AC-M3-06)", async () => {
+  it("opens legacy Policy Impact links in Mail and offers only Mail and Policies navigation", async () => {
     const user = userEvent.setup();
     const client = new DemoFixtureClient();
-    // Add an IT Duo gap email so clustering & live replay lift are guaranteed.
-    await client.analyzeEmail({
-      time: "2026-12-08 10:00",
-      email_id: "pat@example.com",
-      subject: "Duo new phone setup",
-      body: "How do I activate Duo Mobile on my new phone?",
-    });
-    const createSpy = vi.spyOn(client, "createPolicy");
-    const updateSpy = vi.spyOn(client, "updatePolicy");
+    const gapRequests = vi.spyOn(client, "getPolicyGaps");
+    const previousUrl = window.location.href;
+    window.history.replaceState(null, "", "?view=gaps");
+    try {
+      render(<AppShell clientOverride={client} />);
+      expect(await screen.findByRole("listbox", { name: /Inbox messages/i })).toBeVisible();
+      const nav = screen.getByRole("navigation", { name: "Primary navigation" });
+      expect(within(nav).getAllByRole("button").map((item) => item.textContent)).toEqual(["Mail", "Policies"]);
+      const triage = await screen.findByRole("status", { name: "Triage" });
+      expect(triage).toHaveTextContent(/Needs Staff.*Registrar.*ISS/);
+      expect(within(screen.getByRole("region", { name: "Reading pane" })).getByRole("status", { name: "Triage" })).toBe(triage);
+      await user.click(await screen.findByRole("tab", { name: /Context/i }));
+      expect(screen.queryByRole("button", { name: /policy impact|replay/i })).toBeNull();
+      expect(gapRequests).not.toHaveBeenCalled();
+      await user.keyboard("{Control>}k{/Control}");
+      const palette = screen.getByRole("dialog", { name: /Command palette/i });
+      expect(within(palette).queryByRole("option", { name: /policy impact|replay/i })).toBeNull();
+    } finally {
+      window.history.replaceState(null, "", previousUrl);
+    }
+  });
 
-    render(<AppShell clientOverride={client} initialView="gaps" />);
-
-    const gapBtn = await screen.findByRole("button", { name: /duo/i });
-    await user.click(gapBtn);
-
-    const idInput = screen.getByLabelText(/Policy ID/i) as HTMLInputElement;
-    expect(idInput.value).toMatch(/it_duo/i);
-
-    const textArea = screen.getByLabelText(/Policy text/i);
-    await user.clear(textArea);
-    await user.type(
-      textArea,
-      "Students with a new phone can activate Duo Mobile setup through Identity.UW device enrollment.",
-    );
-
-    await user.click(screen.getByRole("button", { name: /Run Shadow Replay/i }));
-
-    const report = await screen.findByLabelText(/Shadow Replay results/i);
-    expect(report.textContent).toMatch(/Before/i);
-    expect(report.textContent).toMatch(/\+1/);
-
-    // Publish creates the new policy.
-    await user.click(screen.getByRole("button", { name: /Publish Policy/i }));
-    await waitFor(() => {
-      expect(createSpy).toHaveBeenCalledTimes(1);
-    });
-
-    // Publishing again with same existing ID switches to updatePolicy.
-    await user.click(screen.getByRole("button", { name: /Update Policy/i }));
-    await waitFor(() => {
-      expect(updateSpy).toHaveBeenCalledWith(idInput.value, expect.any(Object));
-    });
-
-    // Regression banner renders when shadow replay returns regression_ids.
-    vi.spyOn(client, "runShadowReplay").mockResolvedValueOnce({
-      proposed_policy_id: idInput.value,
-      replayed_count: 2,
-      before_answered: 1,
-      after_answered: 0,
-      net_lift: -1,
-      before_rate: 0.5,
-      after_rate: 0,
-      newly_answered_ids: [],
-      regression_ids: [1],
-      results: [
-        {
-          id: 1,
-          subject: "Transcript fee",
-          email_id: "a@example.com",
-          before_decision: "answered",
-          after_decision: "human",
-          before_office: "registrar",
-          after_office: "registrar",
-          change: "regressed",
-          before_reply: "Costs $13.",
-          after_reply: "Staff will help.",
-          error: null,
-        },
-      ],
-    });
-    await user.click(screen.getByRole("button", { name: /Run Shadow Replay/i }));
-    expect(await screen.findByText(/1 regression detected/i)).toBeInTheDocument();
+  it("creates and edits catalog entries directly in Policies", async () => {
+    const user = userEvent.setup();
+    const client = new DemoFixtureClient();
+    const create = vi.spyOn(client, "createPolicy");
+    const update = vi.spyOn(client, "updatePolicy");
+    render(<AppShell clientOverride={client} initialView="policies" />);
+    await screen.findByRole("button", { name: /^Edit$/ });
+    expect(screen.queryByRole("button", { name: /replay|preview impact/i })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /New Policy/i }));
+    expect(screen.queryByRole("button", { name: /replay|preview impact/i })).toBeNull();
+    await user.type(screen.getByLabelText("Policy ID"), "forms_test");
+    await user.type(screen.getByLabelText("Title"), "Student forms");
+    await user.type(screen.getByLabelText("Official policy text"), "Sample catalog wording.");
+    await user.click(screen.getByRole("button", { name: "Create Policy" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ id: "forms_test" })));
+    await user.click(await screen.findByRole("button", { name: /^Edit$/ }));
+    await user.type(screen.getByLabelText("Title"), " updated");
+    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("forms_test", expect.objectContaining({
+      title: "Student forms updated",
+    })));
   });
 
   it("opens CommandPalette with Ctrl+K, filters commands, navigates with arrows, executes on Enter, and closes on Escape (AC-M3-07)", async () => {
@@ -262,10 +275,6 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     render(<AppShell clientOverride={client} initialView="policies" />);
 
     expect(await screen.findByRole("heading", { name: /Policy Catalog/i })).toBeInTheDocument();
-    const testButton = await screen.findByRole("button", { name: /Test in Shadow Replay/i });
-    await user.click(testButton);
-    expect(await screen.findByRole("heading", { name: /Policy Gaps & Shadow Replay/i })).toBeInTheDocument();
-
     // Toggle theme dark -> persisted.
     await user.click(screen.getByRole("button", { name: /Switch to dark theme/i }));
     expect(document.documentElement.dataset.theme).toBe("dark");
@@ -329,8 +338,8 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     expect(screen.queryByText(/All caught up/i)).not.toBeInTheDocument();
 
     // Retry recovers cleanly.
-    const retryButtons = screen.getAllByRole("button", { name: /^Retry$/i });
-    await user.click(retryButtons[0]);
+    expect(screen.getAllByText("API unavailable")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: /^Retry$/i }));
     await waitFor(() => {
       expect(listSpy).toHaveBeenCalledTimes(2);
     });
@@ -343,25 +352,6 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     });
     await user.click(screen.getByRole("tab", { name: /Needs Action/i }));
     expect(await screen.findByText(/All caught up/i)).toBeInTheDocument();
-  });
-
-  it("shows explicit error + Retry in Policy Impact when gaps request fails", async () => {
-    const user = userEvent.setup();
-    const client = new DemoFixtureClient();
-    const gapsSpy = vi
-      .spyOn(client, "getPolicyGaps")
-      .mockRejectedValueOnce(new Error("Insights offline"));
-
-    render(<AppShell clientOverride={client} initialView="gaps" />);
-
-    expect(await screen.findByText(/Failed to load policy gaps/i)).toBeInTheDocument();
-    expect(screen.queryByText(/No open Policy Gaps/i)).not.toBeInTheDocument();
-
-    const retryButtons = screen.getAllByRole("button", { name: /^Retry$/i });
-    await user.click(retryButtons[0]);
-    await waitFor(() => {
-      expect(gapsSpy).toHaveBeenCalledTimes(2);
-    });
   });
 
   it("preserves selected email and unsaved draft when switching responsive panes", async () => {

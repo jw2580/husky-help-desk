@@ -65,7 +65,7 @@ The staff-facing side-panel assistant opened beside an active **Email** for tria
 _Avoid_: Chatbot, widget, ghostwriter
 
 **Escalation Brief**:
-A structured handoff summary for a `human` **Decision**, pairing extracted **Details**, linked **Policies**, urgency, secondary **Offices**, and missing student information to eliminate back-and-forth emails.
+API data for a staff handoff, including the responsible **Offices**, urgency, policy links, extracted **Details**, and suggested follow-up information. In Mail and the Chrome side panel, a compact human-review line identifies the offices involved.
 _Avoid_: Handoff note, summary card
 
 **Incoming email summary**:

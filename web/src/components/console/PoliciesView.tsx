@@ -10,13 +10,12 @@ import {
 import type { CopilotApiClient } from "../../adapters/api/types";
 import { isAbortError, safeExternalUrl } from "../../lib/utils";
 import { OFFICE_LABELS, type Office, type PolicyRecord } from "../../types/domain";
-import { HuskySceneSelectEmail } from "../brand/HuskyIllustrations";
+import { HuskyScenePolicies } from "../brand/HuskyIllustrations";
 import { OfficeGlyph, PolicyIndexGlyph } from "../copilot/AssistantIcons";
 
 interface PoliciesViewProps {
   apiClient: CopilotApiClient;
   searchQuery?: string;
-  onTestInReplay: (policy: PolicyRecord) => void;
 }
 
 const OFFICES = Object.keys(OFFICE_LABELS) as Office[];
@@ -33,7 +32,6 @@ const EMPTY_FORM: PolicyRecord = {
 export function PoliciesView({
   apiClient,
   searchQuery = "",
-  onTestInReplay,
 }: PoliciesViewProps) {
   const [policies, setPolicies] = useState<PolicyRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -167,6 +165,16 @@ export function PoliciesView({
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+      {error && (
+        <div role="alert" className="flex items-center gap-2 border-b border-[var(--refused-border)] bg-[var(--refused-bg)] px-4 py-2 text-[13px] text-[var(--refused-ink)]">
+          <WarningOctagon weight="duotone" className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1 break-words">Couldn’t load policies. {error}</span>
+          <button type="button" onClick={() => void loadPolicies()} className="apple-btn-secondary inline-flex items-center gap-1 rounded-md px-3 py-1">
+            <ArrowsClockwise className="h-3.5 w-3.5" />
+            Retry
+          </button>
+        </div>
+      )}
       {/* Narrow-viewport switcher (< 1024px) */}
       <div
         role="group"
@@ -306,42 +314,20 @@ export function PoliciesView({
           </div>
 
           <div className="hhd-scroll flex flex-1 flex-col gap-1.5 overflow-y-auto p-2.5">
-            {error ? (
-              <div
-                role="alert"
-                className="apple-card flex flex-col gap-2.5 border-l-[3px] p-3.5 text-[12px]"
-                style={{ borderLeftColor: "var(--refused-ink)" }}
-              >
-                <div className="flex items-center gap-2 font-semibold" style={{ color: "var(--refused-ink)" }}>
-                  <WarningOctagon weight="duotone" className="h-5 w-5 shrink-0" />
-                  <span>Failed to load catalog</span>
-                </div>
-                <p className="m-0 leading-relaxed" style={{ color: "var(--ink-secondary)" }}>
-                  {error}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void loadPolicies()}
-                  className="apple-btn-secondary inline-flex h-8 w-fit cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-medium"
-                >
-                  <ArrowsClockwise weight="duotone" className="h-4 w-4" />
-                  Retry
-                </button>
-              </div>
-            ) : loading ? (
+            {error ? null : loading ? (
               <div className="flex flex-col gap-2">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <div key={n} className="hhd-skeleton h-14 rounded-[10px]" />
                 ))}
               </div>
             ) : filtered.length === 0 ? (
-              <div className="p-6 text-center text-[12.5px]">
+              <div className="p-6 text-center text-[12.5px] lg:hidden">
                 <p className="m-0 font-medium" style={{ color: "var(--ink-primary)" }}>
                   {policies.length === 0 ? "No policies yet" : "No policies match this filter"}
                 </p>
                 <p className="mt-1 mb-3 text-[12px]" style={{ color: "var(--ink-muted)" }}>
                   {policies.length === 0
-                    ? "Create an official UW policy source to ground replies."
+                    ? "Choose New Policy in the reader to add a source."
                     : "Clear the office or search filter to view all sources."}
                 </p>
                 {officeFilter !== "all" && (
@@ -394,7 +380,6 @@ export function PoliciesView({
                         <OfficeGlyph office={policy.office} className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">{OFFICE_LABELS[policy.office]}</span>
                       </span>
-                      <span className="font-mono-meta shrink-0 text-[10.5px]">{policy.id}</span>
                     </div>
                   </button>
                 );
@@ -428,31 +413,19 @@ export function PoliciesView({
                 <h1 className="font-display m-0 text-[15.5px] font-bold" style={{ color: "var(--ink-primary)" }}>
                   Policy Catalog
                 </h1>
-                <span className="font-mono-meta text-[11.5px]" style={{ color: "var(--ink-muted)" }}>
-                  {policies.length} sources
-                </span>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {activePolicy && mode === "read" && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => startEdit(activePolicy)}
-                    className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-medium"
-                  >
-                    <PencilSimpleLine weight="duotone" className="h-4 w-4" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onTestInReplay(activePolicy)}
-                    className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center rounded-[8px] px-3 text-[12px] font-medium"
-                  >
-                    Test in Shadow Replay
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => startEdit(activePolicy)}
+                  className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-medium"
+                >
+                  <PencilSimpleLine weight="duotone" className="h-4 w-4" />
+                  Edit
+                </button>
               )}
               <button
                 type="button"
@@ -464,28 +437,6 @@ export function PoliciesView({
               </button>
             </div>
           </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2.5 text-[12.5px] sm:px-7"
-              style={{
-                background: "var(--refused-bg)",
-                borderColor: "var(--refused-border)",
-                color: "var(--refused-ink)",
-              }}
-            >
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={() => void loadPolicies()}
-                className="apple-btn-secondary inline-flex h-7 cursor-pointer items-center gap-1 rounded-[8px] px-3 text-[11.5px] font-medium"
-              >
-                <ArrowsClockwise weight="duotone" className="h-3.5 w-3.5" />
-                Retry
-              </button>
-            </div>
-          )}
 
           <div className="hhd-scroll relative flex-1 overflow-y-auto">
             <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5 px-5 py-6 sm:px-9 sm:py-8">
@@ -606,13 +557,6 @@ export function PoliciesView({
 
                   <div className="flex justify-end gap-2 pt-1">
                     <button
-                      type="button"
-                      onClick={() => onTestInReplay(form)}
-                      className="apple-btn-secondary h-8.5 cursor-pointer rounded-[9px] px-3.5 text-[12.5px] font-medium"
-                    >
-                      Preview impact
-                    </button>
-                    <button
                       type="submit"
                       disabled={saving}
                       className="apple-btn-primary h-8.5 cursor-pointer rounded-[9px] px-4 text-[12.5px] font-semibold disabled:opacity-50"
@@ -622,54 +566,27 @@ export function PoliciesView({
                   </div>
                 </form>
               ) : activePolicy ? (
-                <article className="flex min-w-0 flex-col gap-4 select-text">
-                  {/* Real Policy Metadata Hierarchy */}
-                  <div className="flex flex-wrap items-center gap-2 text-[12px]" style={{ color: "var(--ink-muted)" }}>
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-0.5 text-[11.5px] font-semibold"
-                      style={{
-                        background: "var(--accent-soft)",
-                        color: "var(--uw-purple)",
-                      }}
-                    >
-                      <OfficeGlyph office={activePolicy.office} className="h-4 w-4" />
-                      {OFFICE_LABELS[activePolicy.office]}
-                    </span>
-                    <span
-                      className="font-mono-meta rounded-[6px] px-2 py-0.5 text-[11px]"
-                      style={{ background: "var(--bg-subtle)", color: "var(--ink-secondary)" }}
-                    >
-                      {activePolicy.id}
-                    </span>
-                  </div>
+                <article className="flex min-w-0 flex-col gap-5 select-text">
+                  <header className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle-solid)] px-4 py-3 sm:gap-5 sm:px-6 sm:py-4">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--ink-secondary)]">
+                        <OfficeGlyph office={activePolicy.office} className="h-4 w-4 shrink-0" />
+                        {OFFICE_LABELS[activePolicy.office]}
+                      </div>
+                      <h2 className="font-display my-2 break-words text-[20px] leading-tight font-semibold text-[var(--ink-primary)] sm:text-[24px]">
+                        {activePolicy.title}
+                      </h2>
+                      {safeActiveHref && (
+                        <a href={safeActiveHref} target="_blank" rel="noopener noreferrer"
+                          className="inline-flex max-w-full items-center gap-1.5 text-[12.5px] font-medium text-[var(--outlook-brand)] hover:underline">
+                          Open official source <ArrowSquareOut weight="duotone" className="h-4 w-4 shrink-0" />
+                        </a>
+                      )}
+                    </div>
+                    <HuskyScenePolicies className="h-auto w-[22%] max-w-[132px] shrink-0" />
+                  </header>
 
-                  <h2
-                    className="font-display m-0 break-words text-[20px] leading-[28px] font-semibold sm:text-[22px] sm:leading-[30px]"
-                    style={{ color: "var(--ink-primary)" }}
-                  >
-                    {activePolicy.title}
-                  </h2>
-
-                  {safeActiveHref && (
-                    <a
-                      href={safeActiveHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex w-fit min-w-0 max-w-full items-center gap-1.5 text-[12.5px] font-medium hover:underline"
-                      style={{ color: "var(--outlook-brand)" }}
-                    >
-                      <span className="min-w-0 truncate">{activePolicy.url}</span>
-                      <ArrowSquareOut weight="duotone" className="h-4 w-4 shrink-0" />
-                    </a>
-                  )}
-
-                  <div
-                    className="border-t pt-5 text-[15px] leading-[1.75] tracking-[-0.008em] whitespace-pre-wrap"
-                    style={{
-                      borderColor: "var(--border-hairline)",
-                      color: "var(--ink-primary)",
-                    }}
-                  >
+                  <div className="text-[15px] leading-[1.75] tracking-[-0.008em] whitespace-pre-wrap text-[var(--ink-primary)]">
                     {activePolicy.text}
                   </div>
                 </article>
@@ -679,34 +596,16 @@ export function PoliciesView({
                   <div className="hhd-skeleton h-8 w-3/4 rounded-[8px]" />
                   <div className="hhd-skeleton h-40 w-full rounded-[12px]" />
                 </div>
-              ) : error ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <WarningOctagon weight="duotone" className="mb-3 h-8 w-8" style={{ color: "var(--refused-ink)" }} />
-                  <p className="font-display m-0 text-[14.5px] font-semibold" style={{ color: "var(--ink-primary)" }}>
-                    Unable to load policy catalog
-                  </p>
-                  <p className="mt-1 mb-4 text-[12.5px]" style={{ color: "var(--ink-muted)" }}>
-                    {error}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => void loadPolicies()}
-                    className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-3.5 text-[12px] font-medium"
-                  >
-                    <ArrowsClockwise weight="duotone" className="h-4 w-4" />
-                    Retry
-                  </button>
-                </div>
-              ) : (
+              ) : error ? null : (
                 <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <HuskySceneSelectEmail className="mb-3 h-48 w-auto" />
+                  <HuskyScenePolicies className="mb-3 h-32 w-auto" />
                   <p className="font-display m-0 text-[15px] font-semibold" style={{ color: "var(--ink-primary)" }}>
-                    {policies.length === 0 ? "No official policies yet" : "Select a policy to read or edit"}
+                    {policies.length === 0 ? "No policies yet" : "No policies match this filter"}
                   </p>
                   <p className="mt-1 mb-0 max-w-xs text-[12.5px]" style={{ color: "var(--ink-muted)" }}>
                     {policies.length === 0
-                      ? "Add an official UW policy document to ground draft replies."
-                      : "Choose a policy from the list, or add a new UW policy source."}
+                      ? "Choose New Policy to add a source to the catalog."
+                      : "Change the office or search term to see other policies."}
                   </p>
                 </div>
               )}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ApiClientError, type CopilotApiClient } from "../../adapters/api/types";
@@ -143,7 +143,8 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
     expect(screen.queryByRole("mark")).toBeNull();
   });
 
-  it("renders TriageHeader metadata and EscalationBriefCard for human decisions (AC-M2-05, AC-M2-06)", async () => {
+  it("shows one human-review line and keeps policy details in the draft drawer (AC-M2-05, AC-M2-06)", async () => {
+    const user = userEvent.setup();
     const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
     const client = makeClient();
     render(
@@ -156,18 +157,41 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
       />,
     );
 
-    expect(await screen.findByText("Needs Staff")).toBeInTheDocument();
-    expect(screen.getByText("Registrar")).toBeInTheDocument();
-    expect(screen.getByText("+ ISS (International)")).toBeInTheDocument();
+    const line = await screen.findByRole("status", { name: "Triage" });
+    expect(line).toHaveTextContent(/Needs Staff.*Registrar \/ ISS \(International\)/);
+    expect(line).toHaveTextContent("High priority");
     expect(screen.getByText("2 hidden")).toBeInTheDocument();
     expect(screen.getByText("3 prior")).toBeInTheDocument();
-    expect(screen.getByText("UW student number (7-digit ID)")).toBeInTheDocument();
-    const brief = screen.getByRole("region", { name: /Escalation Brief/i });
-    expect(within(brief).getByText("$20")).toBeInTheDocument();
-    expect(within(brief).getByText("January 10, 2027")).toBeInTheDocument();
+    expect(screen.queryByText(/Escalation Brief|Missing info|7-digit ID/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add to draft" })).toBeNull();
+    expect(screen.queryByLabelText("Extracted policy details")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Dates & fees/ }));
+    expect(screen.getByLabelText("Extracted policy details")).toHaveTextContent("January 10, 2027 · $20");
   });
 
-  it("hides EscalationBriefCard when decision is answered (AC-M2-06)", async () => {
+  it("keeps the triage line and email summary in the reading pane when the assistant is docked", async () => {
+    render(<CopilotPanel hasReadingPane compactHeader mailAdapter={new MockInboxAdapter(CROSS_OFFICE_EMAIL)}
+      apiClient={makeClient()} debounceMs={10} theme="light" onToggleTheme={vi.fn()} />);
+    expect(await screen.findByRole("textbox", { name: /Reply draft/i })).toBeInTheDocument();
+    expect(screen.queryByText("Needs Staff")).toBeNull();
+    expect(screen.queryByText("Grounded in UW Policy")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Email summary" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Official policy sources/ })).toBeInTheDocument();
+  });
+
+  it("identifies a blocked private-data request once and offers the refusal controls", async () => {
+    const record = {...HUMAN_RECORD, decision: "refused" as const, reply: "I cannot share another student's information."};
+    render(<CopilotPanel mailAdapter={new MockInboxAdapter(CROSS_OFFICE_EMAIL)}
+      apiClient={makeClient({ analyzeEmail: vi.fn().mockResolvedValue(record) })}
+      debounceMs={10} theme="light" onToggleTheme={vi.fn()} />);
+    await screen.findByRole("button", { name: "Insert Refusal" });
+    expect(await screen.findByRole("status", { name: "Triage" })).toHaveTextContent(/Private-data request blocked/);
+    expect(screen.getAllByText(/Private-data request blocked/)).toHaveLength(1);
+    expect(screen.queryByText("Registrar")).toBeNull();
+    expect(screen.getByRole("button", { name: "Dismiss" })).toBeInTheDocument();
+  });
+
+  it("shows the draft when decision is answered (AC-M2-06)", async () => {
     const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
     const answeredRecord: AnalyzeEmailResponse = {
       ...HUMAN_RECORD,
@@ -247,6 +271,9 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
         expect.objectContaining({ review_status: "flagged", note: "Route to ISS" }),
       );
     });
+    const line = screen.getByRole("status", { name: "Triage" });
+    expect(line).toHaveTextContent("ISS (International)");
+    expect(line).not.toHaveTextContent(/Registrar|ISS \(International\).*ISS/);
 
     // Switch to Ask Policy tab
     await user.click(screen.getByRole("tab", { name: /Ask Policy/i }));

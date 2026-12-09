@@ -1,0 +1,302 @@
+import { useEffect, useState } from "react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { ApiClientError, type CopilotApiClient } from "../../adapters/api/types";
+import { MockInboxAdapter } from "../../adapters/mail/mock";
+import type { ActiveEmail, AnalyzeEmailResponse } from "../../types/domain";
+import { CopilotPanel } from "./CopilotPanel";
+
+const CROSS_OFFICE_EMAIL: ActiveEmail = {
+  time: "2026-12-07 09:42",
+  email_id: "maya.chen@example.com",
+  subject: "Late drop below full-time",
+  body: "I am Maya Chen. Phone 206-555-0148. Can I drop below full-time as F-1?",
+};
+
+const HUMAN_RECORD: AnalyzeEmailResponse = {
+  id: 42,
+  email_key: "k42",
+  fingerprint: "fp42",
+  policy_version: 1,
+  ...CROSS_OFFICE_EMAIL,
+  redacted_text: "I am [NAME]. Phone [PHONE]. Can I drop below full-time as F-1?",
+  language: "English",
+  office: "registrar",
+  decision: "human",
+  reply: "Thank you for reaching out. In the Late Course Drop Period, a $20 fee is charged.",
+  policy: { title: "Winter 2027 course drops", url: "https://uw.edu/drops" },
+  policies: [
+    { title: "Winter 2027 course drops", url: "https://uw.edu/drops" },
+    { title: "Enrolling less than full-time (F-1)", url: "https://iss.uw.edu/rcl" },
+  ],
+  left_out: [],
+  staff_note: "Cross-office fee waiver and F-1 reduced load request.",
+  private_data: {
+    names: ["Maya Chen"],
+    student_numbers: [],
+    phones: ["206-555-0148"],
+    emails: [],
+  },
+  details: { deadlines: ["January 10, 2027"], fees: ["$20"], required_documents: [] },
+  escalation_brief: {
+    urgency: "high",
+    primary_office: "registrar",
+    secondary_offices: ["international_student"],
+    details: { deadlines: ["January 10, 2027"], fees: ["$20"], required_documents: [] },
+    missing_info: ["UW student number (7-digit ID)", "Course code (e.g., CSE 142)"],
+    reason: "Cross-office fee waiver and F-1 reduced load request.",
+    policy_links: [
+      { id: "winter_drops", title: "Winter 2027 course drops", url: "https://uw.edu/drops", office: "registrar" },
+      { id: "reduced_load", title: "Enrolling less than full-time (F-1)", url: "https://iss.uw.edu/rcl", office: "international_student" },
+    ],
+  },
+  native_summary: null,
+  review_status: "pending",
+  override_decision: null,
+  override_office: null,
+  final_reply: null,
+  created_at: null,
+  updated_at: null,
+  sender_history_count: 3,
+  cached: true,
+};
+
+function makeClient(overrides: Partial<CopilotApiClient> = {}): CopilotApiClient {
+  return {
+    mode: "http",
+    health: vi.fn(),
+    analyzeEmail: vi.fn().mockResolvedValue(HUMAN_RECORD),
+    verifyDraft: vi.fn().mockResolvedValue({
+      status: "needs_review",
+      checks: [
+        {
+          claim: "In the Late Course Drop Period, a $20 fee is charged.",
+          status: "supported",
+          matched_policies: [{ id: "winter_drops", title: "Winter 2027 course drops", url: "https://uw.edu/drops" }],
+        },
+        {
+          claim: "We waive this fee automatically.",
+          status: "unsupported",
+          matched_policies: [],
+        },
+      ],
+    }),
+    askFollowup: vi.fn().mockResolvedValue({
+      decision: "answered",
+      answer: "F-1 students must get ISS authorization first.",
+      policies: [{ id: "reduced_load", title: "Enrolling less than full-time (F-1)", url: "https://iss.uw.edu/rcl" }],
+      left_out: [],
+    }),
+    submitReview: vi.fn().mockResolvedValue({
+      ...HUMAN_RECORD,
+      review_status: "flagged",
+      override_office: "international_student",
+    }),
+    listEmails: vi.fn().mockResolvedValue({
+      counts: { all: 0, needs_action: 0, refused: 0, answered: 0, cross_office: 0 },
+      items: [],
+    }),
+    getEmailDetail: vi.fn(),
+    analyzeBatch: vi.fn().mockResolvedValue({ processed: 0, cached: 0, records: [] }),
+    exportHistory: vi.fn().mockResolvedValue([]),
+    listPolicies: vi.fn().mockResolvedValue([]),
+    createPolicy: vi.fn(),
+    updatePolicy: vi.fn(),
+    getPolicyGaps: vi.fn(),
+    runShadowReplay: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe("CopilotPanel (AC-M2-05..12)", () => {
+  it("renders TriageHeader metadata and EscalationBriefCard for human decisions (AC-M2-05, AC-M2-06)", async () => {
+    const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
+    const client = makeClient();
+    render(
+      <CopilotPanel
+        mailAdapter={adapter}
+        apiClient={client}
+        debounceMs={10}
+        theme="light"
+        onToggleTheme={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Needs Staff")).toBeInTheDocument();
+    expect(screen.getByText("Registrar")).toBeInTheDocument();
+    expect(screen.getByText("+ ISS (International)")).toBeInTheDocument();
+    expect(screen.getByText("2 hidden")).toBeInTheDocument();
+    expect(screen.getByText("3 prior")).toBeInTheDocument();
+    expect(screen.getByText("UW student number (7-digit ID)")).toBeInTheDocument();
+    const brief = screen.getByRole("region", { name: /Escalation Brief/i });
+    expect(within(brief).getByText("$20")).toBeInTheDocument();
+    expect(within(brief).getByText("January 10, 2027")).toBeInTheDocument();
+  });
+
+  it("hides EscalationBriefCard when decision is answered (AC-M2-06)", async () => {
+    const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
+    const answeredRecord: AnalyzeEmailResponse = {
+      ...HUMAN_RECORD,
+      decision: "answered",
+      escalation_brief: { ...HUMAN_RECORD.escalation_brief, missing_info: [], secondary_offices: [] },
+    };
+    render(
+      <CopilotPanel
+        mailAdapter={adapter}
+        apiClient={makeClient({ analyzeEmail: vi.fn().mockResolvedValue(answeredRecord) })}
+        debounceMs={10}
+        theme="light"
+        onToggleTheme={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Auto-Draft")).toBeInTheDocument();
+    expect(screen.queryByText(/Escalation Brief/i)).not.toBeInTheDocument();
+  });
+
+  it("runs Pre-Send Check, shows policy links, and flags stale after edit (AC-M2-07)", async () => {
+    const user = userEvent.setup();
+    const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
+    const client = makeClient();
+    render(
+      <CopilotPanel
+        mailAdapter={adapter}
+        apiClient={client}
+        debounceMs={10}
+        theme="light"
+        onToggleTheme={vi.fn()}
+      />,
+    );
+
+    await screen.findByText("Needs Staff");
+    await user.click(screen.getByRole("button", { name: /Verify Draft/i }));
+
+    // Single-canvas Proof view renders flagged sentence and policy link without duplicating the textarea.
+    expect(await screen.findByText("We waive this fee automatically.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Winter 2027 course drops/i })).toHaveAttribute(
+      "href",
+      "https://uw.edu/drops",
+    );
+
+    // Switch back to Edit mode on the same canvas, edit text, and verify staleness cue.
+    await user.click(screen.getByRole("button", { name: /^Edit$/i }));
+    const textarea = screen.getByLabelText(/Reply draft/i);
+    await user.type(textarea, " Extra unverified line.");
+    expect(screen.getByText(/Edited since check/i)).toBeInTheDocument();
+  });
+
+  it("submits policy-grounded follow-up and staff review override (AC-M2-09, AC-M2-10)", async () => {
+    const user = userEvent.setup();
+    const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
+    const client = makeClient();
+    render(
+      <CopilotPanel
+        mailAdapter={adapter}
+        apiClient={client}
+        debounceMs={10}
+        theme="light"
+        onToggleTheme={vi.fn()}
+      />,
+    );
+
+    await screen.findByText("Needs Staff");
+
+    // Review override popover
+    await user.click(screen.getByRole("button", { name: /Flag \/ Override/i }));
+    await user.selectOptions(screen.getByLabelText(/Review status/i), "flagged");
+    await user.type(screen.getByLabelText(/Review note/i), "Route to ISS");
+    await user.click(screen.getByRole("button", { name: /Save review/i }));
+
+    await waitFor(() => {
+      expect(client.submitReview).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({ review_status: "flagged", note: "Route to ISS" }),
+      );
+    });
+
+    // Switch to Ask Policy tab
+    await user.click(screen.getByRole("tab", { name: /Ask Policy/i }));
+    await user.type(screen.getByPlaceholderText(/Ask about UW policy/i), "Does she need ISS approval?{enter}");
+
+    expect(await screen.findByText(/F-1 students must get ISS authorization first/i)).toBeInTheDocument();
+  });
+
+  it("shows offline recovery card with Demo Mode CTA when backend is unreachable (AC-M2-11)", async () => {
+    const user = userEvent.setup();
+    const onSwitchDemo = vi.fn();
+    const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
+    const offlineClient = makeClient({
+      analyzeEmail: vi
+        .fn()
+        .mockRejectedValue(new ApiClientError("Cannot reach API", { isNetworkError: true })),
+    });
+    render(
+      <CopilotPanel
+        mailAdapter={adapter}
+        apiClient={offlineClient}
+        debounceMs={10}
+        theme="light"
+        onToggleTheme={vi.fn()}
+        onSwitchToDemo={onSwitchDemo}
+      />,
+    );
+
+    expect(await screen.findByText(/Local backend offline/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Switch to Demo Mode/i }));
+    expect(onSwitchDemo).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks unsafe javascript: policy URLs, closes ReviewPopover on switch, and toggles data-theme (AC-M2-12)", async () => {
+    const user = userEvent.setup();
+    const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
+    const unsafeRecord: AnalyzeEmailResponse = {
+      ...HUMAN_RECORD,
+      escalation_brief: {
+        ...HUMAN_RECORD.escalation_brief,
+        policy_links: [
+          { id: "bad", title: "Malicious Policy", url: "javascript:alert(1)", office: "registrar" },
+        ],
+      },
+    };
+    const client = makeClient({ analyzeEmail: vi.fn().mockResolvedValue(unsafeRecord) });
+    function ThemedHarness() {
+      const [theme, setTheme] = useState<"light" | "dark">("light");
+      useEffect(() => {
+        document.documentElement.dataset.theme = theme;
+      }, [theme]);
+      return (
+        <CopilotPanel
+          mailAdapter={adapter}
+          apiClient={client}
+          debounceMs={10}
+          theme={theme}
+          onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+        />
+      );
+    }
+
+    render(<ThemedHarness />);
+    await screen.findByText("Needs Staff");
+
+    // Theme toggles root data-theme cleanly.
+    expect(document.documentElement.dataset.theme).toBe("light");
+    await user.click(screen.getByRole("button", { name: /Toggle color theme/i }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+
+    // Unsafe policy URL is rendered as plain text, not an anchor tag.
+    await user.click(screen.getByRole("button", { name: /Official policy sources/i }));
+    expect(await screen.findByText("Malicious Policy")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Malicious Policy" })).not.toBeInTheDocument();
+
+    // Review popover closes automatically when switching emails.
+    await user.click(screen.getByRole("button", { name: /Flag \/ Override/i }));
+    expect(screen.getByRole("dialog", { name: /Flag or override triage/i })).toBeInTheDocument();
+    act(() => {
+      adapter.setActiveEmail({ ...CROSS_OFFICE_EMAIL, subject: "Next email" });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: /Flag or override triage/i })).not.toBeInTheDocument();
+    });
+  });
+});

@@ -1,2 +1,5 @@
 ollama
 httpx
+fastapi
+sqlalchemy
+uvicorn

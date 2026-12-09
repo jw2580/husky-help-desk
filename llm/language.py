@@ -18,12 +18,12 @@ Raises ValueError if the LLM's answer can't be used.
 Test it: python3 llm/language.py      Score it: python3 score.py language
 """
 
-import ollama
-
 # This lets the file work both as "python3 llm/language.py" and as "from llm.language import ...".
 if __package__:
+    from .provider import generate_json
     from .utils import read_json
 else:
+    from provider import generate_json
     from utils import read_json
 
 instruction = """You are a language detection and translation assistant for UW students.
@@ -91,26 +91,12 @@ Output:</query>"""
 
 
 def to_english(text):
-    # TODO: write this function. The docstring at the top of this file is the contract.
-    # 1. build_prompt(...), call
-    #    ollama.generate(model="llama3.2", prompt=prompt, format="json", options={"num_predict": 500}),
-    #    and read the answer with read_json.
-    # 2. Check it: language is a str, and english_text is a str that is not empty. Ask for the two keys language and english_text.
-    #    Ask again (up to 3 tries) if it fails, then raise ValueError.
-    # 3. If the language is English, english_text is the question exactly as written. Return {"language": ..., "english_text": ...}.
-
     prompt = build_prompt(text)
 
     for attempt in range(3):
+        raw = generate_json(prompt, stage="language", max_tokens=500, temperature=0)
         try:
-            response = ollama.generate(
-                model="llama3.2",
-                prompt=prompt,
-                format="json",
-                options={"num_predict": 500, "temperature": 0}
-            )
-
-            answer = read_json(response["response"])
+            answer = read_json(raw)
 
             if not isinstance(answer, dict):
                 continue

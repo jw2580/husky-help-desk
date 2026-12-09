@@ -1,9 +1,10 @@
 """HHD.B Privacy: hides personal details before a question reaches the later tools.
 
-Function: redact(text)
+Function: redact(text, *, original_text=None)
 
 Input:
     text (str): a student's question in English.
+    original_text (str, optional): the original message when the question was translated.
     Sample: "I am Sam Lee, student number 2412345. How do I reset my UW NetID password?"
 
 Output (dict):
@@ -19,12 +20,13 @@ Raises ValueError if the LLM's answer can't be used.
 Test it: python3 llm/privacy.py      Score it: python3 score.py privacy
 """
 import re
-import ollama
 
 # This lets the file work both as "python3 llm/privacy.py" and as "from llm.privacy import ...".
 if __package__:
+    from .provider import generate_json
     from .utils import read_json
 else:
+    from provider import generate_json
     from utils import read_json
 
 PLACEHOLDERS = {"names": "[NAME]", "student_numbers": "[STUDENT_NUMBER]", "phones": "[PHONE]", "emails": "[EMAIL]"}
@@ -70,14 +72,12 @@ NONPRIVATE_NUMBER_LABEL = re.compile(
 )
 
 
-#instruction = """TODO: say who the LLM is and what it must do."""
 instruction = """You are a privacy assistant for the University of Washington
 HuskyHelpDesk. Identify personal information in student questions so that
 it can be hidden before the question reaches the later tools.
 Only identify the information. Do not rewrite the question."""
 
 
-#context = """TODO: the labels, rules and facts the LLM needs."""
 context = """Find these four types of personal information:
 1. names: Full names or clearly identified personal names.
 2. student_numbers: Student identification numbers.
@@ -102,7 +102,6 @@ Rules:
 - Return all five lists, even when they are empty."""
 
 
-#examples = """TODO: a few examples of input and the exact output you want."""
 examples = """Example 1:
 Question: I am Lee Park and my email is lee.park@example.com.
 I cannot log in to MyUW.
@@ -158,7 +157,6 @@ Output:
 "uw_terms": ["UW Registrar"]}"""
 
 
-#output_format = """TODO: the exact JSON the LLM must return."""
 output_format = """Return only a valid JSON object with exactly these five keys:
 {
   "names": [],
@@ -254,19 +252,22 @@ def formatted_private_data(text):
     return result
 
 
-def redact(text):
-    prompt = build_prompt(text)
+def redact(text, *, original_text=None):
+    translated = original_text is not None and original_text != text
+    extraction_text = original_text + "\n\n" + text if translated else text
+    prompt = build_prompt(extraction_text)
 
     # Try up to three times to get a valid JSON response.
     for attempt in range(3):
-        output = ollama.generate(
-            model="llama3.2",
-            prompt=prompt,
-            format=PRIVACY_SCHEMA,
-            options={"num_predict": 500, "temperature": 0}
+        raw = generate_json(
+            prompt,
+            stage="privacy",
+            schema=PRIVACY_SCHEMA,
+            max_tokens=500,
+            temperature=0,
         )
 
-        answer = read_json(output.response)
+        answer = read_json(raw)
 
         required_keys = list(PLACEHOLDERS.keys()) + ["uw_terms"]
 
@@ -298,7 +299,8 @@ def redact(text):
     else:
         raise ValueError("Could not get a valid privacy response")
 
-    redacted_text = text
+    redacted_source = original_text if translated else text
+    redacted_english = text
     items_hidden = 0
     uw_terms = answer["uw_terms"]
 
@@ -312,11 +314,11 @@ def redact(text):
 
     # Collect valid personal details and their placeholders.
     replacements = []
-    fallback = formatted_private_data(text)
+    fallback = formatted_private_data(extraction_text)
 
     for key in PLACEHOLDERS:
         for item in dict.fromkeys(answer[key] + fallback[key]):
-            if should_hide(item, key, text, uw_terms):
+            if should_hide(item, key, extraction_text, uw_terms):
                 replacements.append((item, PLACEHOLDERS[key], key))
 
     # Replace longer items first to avoid partial replacements.
@@ -324,7 +326,9 @@ def redact(text):
 
     for item, placeholder, key in replacements:
         pattern = r"(?<!\w)" + re.escape(item) + r"(?!\w)"
-        redacted_text, count = re.subn(pattern, placeholder, redacted_text)
+        redacted_source, count = re.subn(pattern, placeholder, redacted_source)
+        if translated:
+            redacted_english = re.sub(pattern, placeholder, redacted_english)
         items_hidden += count
 
         # Keep each original value once, and only if it was actually hidden.
@@ -332,7 +336,7 @@ def redact(text):
             private_data[key].append(item)
 
     return {
-        "redacted_text": redacted_text,
+        "redacted_text": redacted_english if translated else redacted_source,
         "items_hidden": items_hidden,
         "private_data": private_data
     }

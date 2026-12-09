@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Husky Help Desk Copilot",
+  "version": "0.1.0",
+  "description": "Policy-bound, privacy-first Copilot for UW Outlook Web shared mailboxes.",
+  "icons": {
+    "48": "icons/husky-48.png",
+    "128": "icons/husky-128.png"
+  },
+  "permissions": ["sidePanel", "activeTab", "storage"],
+  "host_permissions": [
+    "https://outlook.office.com/*",
+    "https://outlook.live.com/*",
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ],
+  "action": {
+    "default_title": "Open Husky Help Desk Copilot",
+    "default_icon": {
+      "48": "icons/husky-48.png",
+      "128": "icons/husky-128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://outlook.office.com/*",
+        "https://outlook.live.com/*"
+      ],
+      "js": ["content-outlook.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

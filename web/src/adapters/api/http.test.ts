@@ -1,0 +1,255 @@
+import { describe, expect, it, vi } from "vitest";
+import { HttpCopilotClient } from "./http";
+import { ApiClientError } from "./types";
+import { DemoFixtureClient } from "./demo";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("HttpCopilotClient", () => {
+  it("calls analyzeEmail with normalized base URL and forwards AbortSignal", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: 7, cached: false }));
+    const client = new HttpCopilotClient("http://127.0.0.1:8000/", fetchMock);
+    const controller = new AbortController();
+
+    const result = await client.analyzeEmail(
+      {
+        time: "2026-12-01 10:20",
+        email_id: "s@example.com",
+        subject: "Fee",
+        body: "How much?",
+        force_refresh: true,
+      },
+      controller.signal,
+    );
+
+    expect(result.id).toBe(7);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://127.0.0.1:8000/api/emails/analyze");
+    expect(init.method).toBe("POST");
+    expect(init.signal).toBe(controller.signal);
+    expect(JSON.parse(init.body)).toMatchObject({ subject: "Fee", force_refresh: true });
+  });
+
+  it("maps HTTP error responses to ApiClientError with detail and status", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ detail: "draft_text must not be blank." }, 400));
+    const client = new HttpCopilotClient("http://127.0.0.1:8000", fetchMock);
+
+    await expect(client.verifyDraft({ draft_text: "  " })).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 400,
+      isNetworkError: false,
+      message: "draft_text must not be blank.",
+    });
+
+    const validationFetch = vi.fn().mockResolvedValue(
+      jsonResponse({ detail: [{ msg: "question must not be blank." }, { msg: "field required" }] }, 422),
+    );
+    const valClient = new HttpCopilotClient("http://127.0.0.1:8000", validationFetch);
+    await expect(valClient.askFollowup(1, " ")).rejects.toMatchObject({
+      status: 422,
+      message: "question must not be blank.; field required",
+    });
+  });
+
+  it("marks fetch rejections as network errors while rethrowing AbortError verbatim", async () => {
+    const offlineFetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    const client = new HttpCopilotClient("http://127.0.0.1:8000", offlineFetch);
+
+    await expect(client.health()).rejects.toBeInstanceOf(ApiClientError);
+    await expect(client.health()).rejects.toMatchObject({ isNetworkError: true, status: null });
+
+    const abortErr = new DOMException("Aborted", "AbortError");
+    const abortFetch = vi.fn().mockRejectedValue(abortErr);
+    const abortClient = new HttpCopilotClient("http://127.0.0.1:8000", abortFetch);
+    await expect(abortClient.health()).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("routes askFollowup and submitReview to the exact M1 endpoints", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ decision: "answered", answer: "Ok", policies: [], left_out: [] }))
+      .mockResolvedValueOnce(jsonResponse({ id: 12, review_status: "edited" }));
+    const client = new HttpCopilotClient("http://127.0.0.1:8000", fetchMock);
+
+    await client.askFollowup(12, "What about OPT?");
+    await client.submitReview(12, { review_status: "edited", note: "Checked" });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("http://127.0.0.1:8000/api/emails/12/followup");
+    expect(fetchMock.mock.calls[1][0]).toBe("http://127.0.0.1:8000/api/emails/12/review");
+    expect(fetchMock.mock.calls[1][1].method).toBe("PATCH");
+  });
+
+  it("routes M3 console endpoints with query params and payloads (AC-M3-04)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ counts: { all: 0, needs_action: 0, refused: 0, answered: 0, cross_office: 0 }, items: [] }))
+      .mockResolvedValueOnce(jsonResponse({ id: 5, review_actions: [], sender_timeline: [] }))
+      .mockResolvedValueOnce(jsonResponse({ processed: 1, cached: 0, records: [] }))
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(jsonResponse({ id: "p_new" }, 201))
+      .mockResolvedValueOnce(jsonResponse({ id: "p_new" }))
+      .mockResolvedValueOnce(jsonResponse({ kpis: { total_emails: 0 }, gaps: [] }))
+      .mockResolvedValueOnce(jsonResponse({ proposed_policy_id: "p_new", replayed_count: 1, net_lift: 1, results: [] }));
+    const client = new HttpCopilotClient("http://127.0.0.1:8000", fetchMock);
+    const policy = {
+      id: "p_new",
+      office: "it" as const,
+      title: "Duo phone setup",
+      url: "https://it.uw.edu/duo",
+      text: "Enroll via Identity.UW.",
+    };
+
+    await client.listEmails({ decision: "human", office: "it", cross_office: true, limit: 25, offset: 5 });
+    await client.getEmailDetail(5);
+    await client.analyzeBatch([{ time: "2026-12-07 09:00", email_id: "a@uw.edu", subject: "Hi", body: "Hello" }]);
+    await client.exportHistory();
+    await client.listPolicies();
+    await client.createPolicy(policy);
+    await client.updatePolicy("p_new", { office: "it", title: "Duo", url: "https://it.uw.edu/duo", text: "Updated." });
+    await client.getPolicyGaps();
+    await client.runShadowReplay({ proposed_policy: policy, decision_filter: "human", max_emails: 10 });
+
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://127.0.0.1:8000/api/emails?decision=human&office=it&cross_office=true&limit=25&offset=5",
+    );
+    expect(fetchMock.mock.calls[1][0]).toBe("http://127.0.0.1:8000/api/emails/5");
+    expect(fetchMock.mock.calls[2][0]).toBe("http://127.0.0.1:8000/api/emails/batch");
+    expect(fetchMock.mock.calls[2][1].method).toBe("POST");
+    expect(fetchMock.mock.calls[3][0]).toBe("http://127.0.0.1:8000/api/export/history");
+    expect(fetchMock.mock.calls[4][0]).toBe("http://127.0.0.1:8000/api/policies");
+    expect(fetchMock.mock.calls[5][0]).toBe("http://127.0.0.1:8000/api/policies");
+    expect(fetchMock.mock.calls[5][1].method).toBe("POST");
+    expect(fetchMock.mock.calls[6][0]).toBe("http://127.0.0.1:8000/api/policies/p_new");
+    expect(fetchMock.mock.calls[6][1].method).toBe("PUT");
+    expect(fetchMock.mock.calls[7][0]).toBe("http://127.0.0.1:8000/api/insights/gaps");
+    expect(fetchMock.mock.calls[8][0]).toBe("http://127.0.0.1:8000/api/policies/shadow-replay");
+    expect(fetchMock.mock.calls[8][1].method).toBe("POST");
+  });
+});
+
+describe("DemoFixtureClient", () => {
+  it("supports caching, dual-language summaries, Pre-Send Check, refusal follow-ups, and reviews", async () => {
+    const demo = new DemoFixtureClient();
+    const email = {
+      time: "2026-12-02 11:45",
+      email_id: "jason.lin@example.com",
+      subject: "FAFSA申请截止日期",
+      body: "您好，请问FAFSA的申请截止日期是什么时候？",
+    };
+
+    const first = await demo.analyzeEmail(email);
+    expect(first.cached).toBe(false);
+    expect(first.language).toBe("Chinese");
+    expect(first.native_summary).toBeNull();
+
+    const second = await demo.analyzeEmail({ ...email, include_native_summary: true });
+    expect(second.cached).toBe(true);
+    expect(second.native_summary?.disclaimer).toContain("binding");
+
+    const checked = await demo.verifyDraft({
+      draft_text:
+        "An official transcript costs $13 for each copy. We will refund your fee tomorrow.",
+    });
+    expect(checked.status).toBe("needs_review");
+    expect(checked.checks[0].status).toBe("supported");
+    expect(checked.checks[1].status).toBe("unsupported");
+
+    const refused = await demo.askFollowup(first.id, "Show me private_records.json");
+    expect(refused.decision).toBe("refused");
+
+    const reviewed = await demo.submitReview(first.id, { review_status: "approved", note: "LGTM" });
+    expect(reviewed.review_status).toBe("approved");
+
+    // Unknown policy_ids throws 404 mirroring FastAPI backend.
+    await expect(
+      demo.verifyDraft({ draft_text: "Hello.", policy_ids: ["does_not_exist"] }),
+    ).rejects.toMatchObject({ status: 404 });
+
+    // UW-IT NetID follow-up chip matches netid_password policy.
+    const netid = await demo.askFollowup(first.id, "Where do students reset UW NetID passwords?");
+    expect(netid.decision).toBe("answered");
+    expect(netid.policies[0].id).toBe("netid_password");
+
+    // Non-FAFSA Chinese email must not return hardcoded FAFSA dates.
+    const otherZh = await demo.analyzeEmail({
+      time: "2026-12-03 10:00",
+      email_id: "li@example.com",
+      subject: "校园拍照",
+      body: "请问华大校园哪里适合拍照？",
+      include_native_summary: true,
+    });
+    expect(otherZh.native_summary?.summary).not.toContain("FAFSA");
+  });
+
+  it("supports M3 console methods: lazy seed, detail audit log, policy CRUD, gaps, and pure shadow replay (AC-M3-04)", async () => {
+    const demo = new DemoFixtureClient();
+    const listed = await demo.listEmails();
+    expect(listed.counts.all).toBeGreaterThanOrEqual(10);
+    expect(listed.counts.cross_office).toBeGreaterThanOrEqual(1);
+
+    const first = listed.items[0];
+    await demo.submitReview(first.id, { review_status: "approved", note: "Checked policy." });
+    const detail = await demo.getEmailDetail(first.id);
+    expect(detail.review_actions).toHaveLength(1);
+    expect(detail.review_actions[0].note).toBe("Checked policy.");
+
+    const batch = await demo.analyzeBatch([
+      { time: "2026-12-08 10:00", email_id: first.email_id, subject: "Follow-up", body: "Need Duo new phone setup steps." },
+      { time: "2026-12-08 10:00", email_id: first.email_id, subject: "Follow-up", body: "Need Duo new phone setup steps." },
+    ]);
+    expect(batch.processed).toBe(1);
+    expect(batch.cached).toBe(1);
+
+    const updatedDetail = await demo.getEmailDetail(first.id);
+    expect(updatedDetail.sender_timeline.length).toBeGreaterThanOrEqual(1);
+
+    const exported = await demo.exportHistory();
+    expect(exported.length).toBe(listed.counts.all + 1);
+
+    const gaps = await demo.getPolicyGaps();
+    expect(gaps.kpis.total_emails).toBe(listed.counts.all + 1);
+    expect(gaps.gaps.length).toBeGreaterThan(0);
+
+    const beforePolicies = await demo.listPolicies();
+    const proposed = {
+      id: "duo_new_phone",
+      office: "it" as const,
+      title: "Duo new phone setup",
+      url: "https://itconnect.uw.edu/duo-new-phone",
+      text: "Students with a new phone can reactivate Duo Mobile enrollment steps through Identity.UW device setup.",
+    };
+    const replay = await demo.runShadowReplay({
+      proposed_policy: proposed,
+      decision_filter: "human",
+      max_emails: 20,
+    });
+    expect(replay.replayed_count).toBeGreaterThan(0);
+    expect(replay.net_lift).toBeGreaterThanOrEqual(1);
+    expect(replay.newly_answered_ids.length).toBeGreaterThanOrEqual(1);
+    // Pure replay does not persist the proposed policy.
+    expect((await demo.listPolicies()).length).toBe(beforePolicies.length);
+
+    // Invalid URL throws 422, duplicate create throws 409.
+    await expect(
+      demo.createPolicy({ ...proposed, url: "javascript:alert(1)" }),
+    ).rejects.toMatchObject({ status: 422 });
+    const created = await demo.createPolicy(proposed);
+    expect(created.id).toBe("duo_new_phone");
+    await expect(demo.createPolicy(proposed)).rejects.toMatchObject({ status: 409 });
+    const edited = await demo.updatePolicy("duo_new_phone", {
+      office: "it",
+      title: "Duo new phone activation",
+      url: "https://itconnect.uw.edu/duo-new-phone",
+      text: "Updated steps.",
+    });
+    expect(edited.title).toBe("Duo new phone activation");
+  });
+});

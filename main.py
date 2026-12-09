@@ -12,12 +12,14 @@ from pathlib import Path
 import ollama
 from httpx import TransportError
 
+from llm.copilot import grounded_chat_answer, partition_checked_claims, verified_policies
 from llm.details import extract
 from llm.fact_check import check_answer
 from llm.language import to_english
 from llm.privacy import redact
 from llm.reply import draft_policy_answer, request_decision
-from llm.request_safety import is_private_request
+from llm.request_safety import REFUSAL_TEXT, is_private_request
+from llm.retriever import retrieve_policies
 from llm.sorter import classify
 from llm.utils import load_data, save_data
 
@@ -32,19 +34,24 @@ OFFICE_NAMES = {
 }
 
 
-def available_policies(office):
-    """Search every office; put the Sorter's office first without excluding others."""
+def available_policies(office, question=""):
+    """Retrieve candidate policies; put the Sorter's office first without excluding others."""
     if office == "unknown":
         return []
-    return sorted(load_data("policies.json"), key=lambda policy: policy["office"] != office)
+    return retrieve_policies(question, load_data("policies.json"), primary_office=office)
+
+
+def empty_result():
+    return {
+        "language": "unknown", "office": "unknown", "decision": "human",
+        "reply": "", "policy": None, "policies": [], "left_out": [], "staff_note": "",
+        "private_data": {"names": [], "student_numbers": [], "phones": [], "emails": []},
+    }
 
 
 def refuse(result):
     result["decision"] = "refused"
-    result["reply"] = (
-        "I'm sorry, but I cannot share private records, previous emails, "
-        "or personal information about others."
-    )
+    result["reply"] = REFUSAL_TEXT
     result["staff_note"] = "Refused a private-data request. Check for repeated requests from this sender."
     return result
 
@@ -53,35 +60,21 @@ def referral_for(office):
     return f"A staff member at the {OFFICE_NAMES[office]} will help you with your request."
 
 
-def save_private_data(private_data):
-    """Saves extracted personal information for staff access."""
-
-    # Do not create a record if no private information was found.
-    if not any(private_data.values()):
-        return
-
-    private_records = load_data("private_records.json")
-
-    record = {
-        "id": f"private_{len(private_records) + 1:03d}",
-        "names": private_data["names"],
-        "student_numbers": private_data["student_numbers"],
-        "phones": private_data["phones"],
-        "emails": private_data["emails"]
-    }
-
-    private_records.append(record)
-
-    save_data("private_records.json", private_records)
+def fallback_result(result, stage, *, private_request=False):
+    if private_request:
+        return refuse(result)
+    result["decision"] = "human"
+    result["reply"] = "I'm sorry, we could not complete your request. " + referral_for(result["office"])
+    result["policy"] = None
+    result["policies"] = []
+    result["staff_note"] = f"Processing failed during {stage}. Review the original email and reply to the sender."
+    return result
 
 
-def handle_question(message):
-    """Process one question, preserving known information when a tool fails."""
-    result = {
-        "language": "unknown", "office": "unknown", "decision": "human",
-        "reply": "", "policy": None, "policies": [], "left_out": [], "staff_note": "",
-        "private_data": {"names": [], "student_numbers": [], "phones": [], "emails": []},
-    }
+def analyze_question(message, *, policies=None, interactive=False):
+    """Process one question and return (result, context) without mutating disk state."""
+    result = empty_result()
+    context = {"redacted_text": "", "urgency": "normal", "selected_policies": []}
     # Check the original too: translation must not erase a private-data request.
     private_request = is_private_request(message)
     stage = "translation"
@@ -90,20 +83,21 @@ def handle_question(message):
         result["language"] = english["language"]
         private_request = private_request or is_private_request(english["english_text"])
         stage = "privacy"
-        redacted = redact(english["english_text"])
-         # Save the extracted personal information separately.
-        save_private_data(redacted["private_data"])
+        redacted = redact(english["english_text"], original_text=message)
         result["private_data"] = redacted["private_data"]
         question = redacted["redacted_text"]
+        context["redacted_text"] = question
         if private_request:
-            return refuse(result)
+            return refuse(result), context
 
         stage = "request classification"
         decision = request_decision(question)
         if decision == "refused":
-            return refuse(result)
+            return refuse(result), context
         stage = "office classification"
-        result["office"] = classify(question)["office"]
+        classification = classify(question)
+        result["office"] = classification["office"]
+        context["urgency"] = classification.get("urgency", "normal")
         referral = referral_for(result["office"])
         if decision == "human":
             result["reply"] = "Thank you for reaching out. " + referral
@@ -111,21 +105,29 @@ def handle_question(message):
                 "The student requests an individual decision. "
                 f"A staff member at the {OFFICE_NAMES[result['office']]} should review the email and reply to the sender."
             )
-            return result
+            return result, context
 
         stage = "policy selection and coverage"
-        draft = draft_policy_answer(question, available_policies(result["office"]))
+        candidates = (
+            available_policies(result["office"], question)
+            if policies is None
+            else retrieve_policies(question, policies, primary_office=result["office"])
+        )
+        draft = draft_policy_answer(question, candidates)
         selected = draft["policies"]
+        context["selected_policies"] = list(selected)
         supported = []
         if selected and draft["answer"]:
             stage = "fact checking"
             policy_text = " ".join(policy["text"] for policy in selected)
             checked = check_answer(draft["answer"], policy_text, question=question)
-            for check in checked["checks"]:
-                if check["status"] == "supported":
-                    supported.append(check["claim"])
-                else:
-                    result["left_out"].append(check["claim"])
+            supported, result["left_out"] = partition_checked_claims(checked)
+            if interactive and supported:
+                selected = verified_policies(selected, supported)
+                stage = "interactive reply"
+                supported = []
+                if selected:
+                    supported.append(grounded_chat_answer(question, [p["text"] for p in selected]))
 
         needs_human = draft["needs_human"] or bool(result["left_out"]) or not supported
         result["decision"] = "human" if needs_human else "answered"
@@ -156,16 +158,15 @@ def handle_question(message):
             except (ValueError, ConnectionError, ollama.ResponseError, TransportError):
                 result["staff_note"] = result["staff_note"].replace(" Nothing to do.", "")
                 result["staff_note"] += f" Details extraction failed for {policy['title']}; check that policy manually."
-        return result
+        return result, context
     except (ValueError, ConnectionError, ollama.ResponseError, TransportError):
-        if private_request:
-            return refuse(result)
-        result["decision"] = "human"
-        result["reply"] = "I'm sorry, we could not complete your request. " + referral_for(result["office"])
-        result["policy"] = None
-        result["policies"] = []
-        result["staff_note"] = f"Processing failed during {stage}. Review the original email and reply to the sender."
-        return result
+        return fallback_result(result, stage, private_request=private_request), context
+
+
+def handle_question(message):
+    """Process one question, preserving known information when a tool fails."""
+    result, _ = analyze_question(message)
+    return result
 
 
 def run(message):
@@ -210,7 +211,8 @@ def main():
                 print("\n> " + case["message"])
                 run(case["message"])
             continue
-        run(message)
+        result, _ = analyze_question(message, interactive=True)
+        print(result["reply"])
 
 
 if __name__ == "__main__":

@@ -320,20 +320,22 @@ export function CopilotPanel({
               </button>
             )}
 
-            <button
-              type="button"
-              disabled={!copilot.activeEmail || copilot.phase === "loading"}
-              onClick={() => void copilot.reanalyze()}
-              aria-label="Re-analyze email"
-              className="apple-btn-secondary inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] disabled:opacity-35"
-              style={{ color: "var(--ink-secondary)" }}
-              title="Re-run policy analysis"
-            >
-              <ArrowsClockwise
-                weight="duotone"
-                className={`h-[18px] w-[18px] ${copilot.phase === "loading" ? "animate-spin" : ""}`}
-              />
-            </button>
+            {!compactHeader && (
+              <button
+                type="button"
+                disabled={!copilot.activeEmail || copilot.phase === "loading"}
+                onClick={() => void copilot.reanalyze()}
+                aria-label="Re-analyze email"
+                className="apple-btn-secondary inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] disabled:opacity-35"
+                style={{ color: "var(--ink-secondary)" }}
+                title="Re-run policy analysis"
+              >
+                <ArrowsClockwise
+                  weight="duotone"
+                  className={`h-[18px] w-[18px] ${copilot.phase === "loading" ? "animate-spin" : ""}`}
+                />
+              </button>
+            )}
 
             {!compactHeader && (
               <button
@@ -611,6 +613,15 @@ export function CopilotPanel({
             {activeTab === "context" && contextPanel && (
               <div className="hhd-scroll min-h-0 flex-1 overflow-y-auto px-3.5 py-2.5">
                 {contextPanel}
+                {compactHeader && (
+                  <button
+                    type="button"
+                    onClick={() => void copilot.reanalyze()}
+                    className="mt-3 cursor-pointer rounded px-1 py-1 text-[12px] font-medium text-[var(--uw-purple)] hover:underline"
+                  >
+                    Re-analyze email
+                  </button>
+                )}
               </div>
             )}
           </>

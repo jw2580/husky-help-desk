@@ -180,6 +180,28 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
     expect(screen.getByRole("button", { name: /Official policy sources/ })).toBeInTheDocument();
   });
 
+  it("runs a fresh analysis from Context in Mail and from the header in standalone Outlook", async () => {
+    const user = userEvent.setup();
+    const client = makeClient();
+    const shared = { mailAdapter: new MockInboxAdapter(CROSS_OFFICE_EMAIL), apiClient: client,
+      debounceMs: 10, theme: "light" as const, onToggleTheme: vi.fn() };
+    const panel = render(<CopilotPanel {...shared} hasReadingPane compactHeader contextPanel={<p>Review history</p>} />);
+    const reanalyze = { name: "Re-analyze email" };
+    const context = await screen.findByRole("tab", { name: "Context" });
+    expect(screen.queryByRole("button", reanalyze)).toBeNull();
+    await user.click(context);
+    await user.click(screen.getByRole("button", reanalyze));
+    const request = expect.objectContaining({ ...CROSS_OFFICE_EMAIL, force_refresh: true });
+    await waitFor(() => expect(client.analyzeEmail).toHaveBeenLastCalledWith(request, expect.any(AbortSignal)));
+
+    panel.unmount();
+    vi.mocked(client.analyzeEmail).mockClear();
+    render(<CopilotPanel {...shared} />);
+    await screen.findByRole("tab", { name: "Draft" });
+    await user.click(screen.getByRole("button", reanalyze));
+    await waitFor(() => expect(client.analyzeEmail).toHaveBeenLastCalledWith(request, expect.any(AbortSignal)));
+  });
+
   it("identifies a blocked private-data request once and offers the refusal controls", async () => {
     const record = {...HUMAN_RECORD, decision: "refused" as const, reply: "I cannot share another student's information."};
     render(<CopilotPanel mailAdapter={new MockInboxAdapter(CROSS_OFFICE_EMAIL)}

@@ -202,6 +202,7 @@ export function OutlookInboxView({
 
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
+  const messageContentRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const replyButtonRef = useRef<HTMLButtonElement | null>(null);
   const selectedIdRef = useRef<number | null>(selectedId);
@@ -209,6 +210,18 @@ export function OutlookInboxView({
   const insertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastImportTrigger = useRef(importTrigger);
   const lastNewEmailTrigger = useRef(newEmailTrigger);
+
+  const showMessageBody = (redacted: boolean) => {
+    setRedactedView(redacted);
+    setNarrowPane("reading");
+    requestAnimationFrame(() => {
+      const content = messageContentRef.current;
+      if (content) {
+        content.scrollTop = 0;
+        content.focus();
+      }
+    });
+  };
 
   const focusReplyComposer = useCallback(() => {
     setComposerExpanded(true);
@@ -642,6 +655,13 @@ export function OutlookInboxView({
                   .filter(Boolean)
                   .join(" · ")}
           </p>
+          <button
+            type="button"
+            onClick={() => showMessageBody(true)}
+            className="mt-1.5 cursor-pointer text-[12px] font-medium text-[var(--uw-purple)] hover:underline"
+          >
+            View redacted email
+          </button>
         </div>
       </section>
     </div>
@@ -972,16 +992,6 @@ export function OutlookInboxView({
                       <DownloadSimple weight="duotone" className="h-4 w-4" style={{ color: "var(--ink-muted)" }} />
                       Export history.json
                     </button>
-                    <div
-                      className="my-1 border-t"
-                      style={{ borderColor: "var(--border-hairline)" }}
-                    />
-                    <div
-                      className="font-mono-meta px-2.5 py-1 text-[10.5px]"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      J / K move · E approve · ⌘K
-                    </div>
                   </div>
                 )}
               </div>
@@ -1310,52 +1320,19 @@ export function OutlookInboxView({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
-              {activeRecord && (
-                <button
-                  type="button"
-                  onClick={() => setRedactedView((v) => !v)}
-                  aria-pressed={redactedView}
-                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-colors ${
-                    redactedView ? "" : "apple-btn-secondary"
-                  }`}
-                  style={
-                    redactedView
-                      ? {
-                          background: "var(--redact-bg)",
-                          color: "var(--redact-ink)",
-                        }
-                      : { color: "var(--ink-secondary)" }
-                  }
-                  title="Preview redacted text used for policy lookup"
-                >
-                  <LockKey weight="duotone" className="h-[18px] w-[18px] shrink-0" />
-                  <span className="hidden sm:inline">
-                    {redactedView
-                      ? "Original view"
-                      : activePrivateCount > 0
-                        ? `Redacted view · ${activePrivateCount}`
-                        : "Redacted view"}
-                  </span>
-                </button>
-              )}
-
-              <div className="h-5 w-[1px]" style={{ background: "var(--divider)" }} />
-
-              <button
-                type="button"
-                onClick={handleAssistantToolbarClick}
-                aria-label={copilotOpen ? "Hide Assistant" : "Show Assistant"}
-                aria-pressed={copilotOpen}
-                className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium"
-                style={{
-                  color: copilotOpen ? "var(--uw-purple)" : "var(--ink-secondary)",
-                }}
-              >
-                <SidebarSimple weight="duotone" className="h-[18px] w-[18px]" />
-                <span>Assistant</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleAssistantToolbarClick}
+              aria-label={copilotOpen ? "Hide Assistant" : "Show Assistant"}
+              aria-pressed={copilotOpen}
+              className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium"
+              style={{
+                color: copilotOpen ? "var(--uw-purple)" : "var(--ink-secondary)",
+              }}
+            >
+              <SidebarSimple weight="duotone" className="h-[18px] w-[18px]" />
+              <span>Assistant</span>
+            </button>
           </div>
 
           {/* Message and reply */}
@@ -1429,7 +1406,13 @@ export function OutlookInboxView({
               </header>
 
               {/* Clean Scrollable Student Email Body */}
-              <div className="hhd-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+              <div
+                ref={messageContentRef}
+                tabIndex={-1}
+                role="region"
+                aria-label={redactedView ? "Redacted message content" : "Original message content"}
+                className="hhd-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6"
+              >
                 <div className="max-w-[68ch]">
                   {(!loadingDetail || activeRecord.intake) && (
                     <div className="mb-4">
@@ -1441,6 +1424,7 @@ export function OutlookInboxView({
                     redactedText={activeRecord.redacted_text}
                     privateData={activeRecord.private_data}
                     redacted={redactedView}
+                    onShowOriginal={() => showMessageBody(false)}
                     requestHighlights={activeRecord.intake?.request_highlights}
                     loading={loadingDetail && detail?.id !== activeRecord.id}
                   />

@@ -17,6 +17,7 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     await user.click(rows[1]);
     const more = screen.getByRole("button", { name: "More mail actions" });
     await user.click(more);
+    expect(within(screen.getByRole("menu")).queryByText(/J\s*\/\s*K move/i)).toBeNull();
     await user.click(screen.getByRole("menuitem", { name: "History summary" }));
 
     const dialog = within(screen.getByRole("dialog", { name: "History summary" }));
@@ -124,10 +125,20 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     expect(marks.map((mark) => mark.textContent)).toEqual(questions);
     expect(marks[0].parentElement?.textContent).toBe(body);
     expect(screen.queryByText("unsupported text")).toBeNull();
-    await user.click(screen.getByRole("button", { name: /Redacted view/i }));
+    expect(screen.queryByRole("button", { name: /redacted/i })).toBeNull();
+    const switcher = within(screen.getByRole("group", { name: "Workspace pane switcher" }));
+    await user.click(switcher.getByRole("button", { name: "Assistant" }));
+    await user.click(await screen.findByRole("tab", { name: /Context/i }));
+    await user.click(screen.getByRole("button", { name: "View redacted email" }));
+    expect(switcher.getByRole("button", { name: "Message" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(screen.getByRole("region", { name: "Redacted message content" })).toHaveFocus());
     expect(screen.queryByRole("mark")).toBeNull();
     expect(screen.getByLabelText("Redacted email view")).not.toHaveTextContent(/Alex Rivera|¿Cuánto/);
     expect(screen.getByText(summary)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show original" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Original message content" })).toHaveFocus());
+    expect(screen.getAllByRole("mark").map((mark) => mark.textContent)).toEqual(questions);
+    expect(screen.queryByRole("button", { name: "Show original" })).toBeNull();
   });
 
   it("keeps informational and legacy emails readable after switching messages", async () => {
@@ -295,12 +306,16 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     })));
   });
 
-  it("opens CommandPalette with Ctrl+K, filters commands, navigates with arrows, executes on Enter, and closes on Escape (AC-M3-07)", async () => {
+  it("opens the command palette from the search magnifier or Ctrl+K without a shortcut badge (AC-M3-07)", async () => {
     const user = userEvent.setup();
     const client = new DemoFixtureClient();
     render(<AppShell clientOverride={client} initialView="inbox" />);
 
-    await user.keyboard("{Control>}k{/Control}");
+    const workspaceSearch = screen.getByRole("searchbox", { name: "Search workspace" });
+    await user.type(workspaceSearch, "transcript");
+    expect(workspaceSearch).toHaveValue("transcript");
+    expect(screen.queryByText("⌘K")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open command palette" }));
     const palette = await screen.findByRole("dialog", { name: /Command palette/i });
     const search = within(palette).getByPlaceholderText(/Type a command/i);
 
@@ -338,9 +353,12 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     // Switch back to unified Outlook Mail workspace with docked Assistant + archival Redacted view.
     await user.click(screen.getByRole("button", { name: /^Mail$/i }));
     expect(await screen.findByLabelText(/Husky Help Desk Copilot/i)).toBeInTheDocument();
-    const redactBtn = await screen.findByRole("button", { name: /Redacted view/i });
-    await user.click(redactBtn);
+    await user.click(await screen.findByRole("tab", { name: /Context/i }));
+    await user.click(screen.getByRole("button", { name: "View redacted email" }));
     expect(await screen.findByText("[PHONE]")).toBeInTheDocument();
+    const rows = within(screen.getByRole("listbox", { name: "Inbox messages" })).getAllByRole("option");
+    await user.click(rows[1]);
+    expect(screen.queryByLabelText("Redacted email view")).toBeNull();
   });
 
   it("completes core flow: select email -> inspect sources -> edit draft -> verify -> insert into Outlook", async () => {

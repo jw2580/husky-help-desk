@@ -314,11 +314,16 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
                 </nav>
 
                 <div className="apple-recessed-well apple-intel-focus flex h-[32px] w-full min-w-0 basis-full items-center gap-2 rounded-[8px] px-3 text-[13px] sm:w-auto sm:basis-0 sm:flex-1 lg:max-w-[340px]">
-                  <MagnifyingGlass
-                    weight="duotone"
-                    className="h-4 w-4 shrink-0"
-                    style={{ color: "var(--ink-muted)" }}
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setPaletteOpen(true)}
+                    aria-label="Open command palette"
+                    aria-haspopup="dialog"
+                    title="Open command palette (⌘K / Ctrl+K)"
+                    className="-ms-1.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]"
+                  >
+                    <MagnifyingGlass weight="duotone" className="h-4 w-4" />
+                  </button>
                   <input
                     type="search"
                     aria-label="Search workspace"
@@ -328,20 +333,6 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
                     className="w-full min-w-0 border-0 bg-transparent text-[13px] outline-none placeholder:opacity-65"
                     style={{ color: "var(--ink-primary)" }}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setPaletteOpen(true)}
-                    aria-label="Open command palette"
-                    className="font-mono-meta hidden shrink-0 cursor-pointer rounded-[6px] px-1.5 py-0.5 text-[10px] font-medium sm:inline-flex"
-                    style={{
-                      background: "var(--bg-surface)",
-                      color: "var(--ink-muted)",
-                      boxShadow: "var(--shadow-control)",
-                    }}
-                    title="Command palette (⌘K / Ctrl+K)"
-                  >
-                    ⌘K
-                  </button>
                 </div>
               </div>
 

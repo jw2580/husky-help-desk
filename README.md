@@ -15,7 +15,7 @@ npm --prefix web run dev
 
 Open the Demo URL below. The inbox contains synthetic emails and prepared analyses. You can try this walkthrough without an API server, Ollama, or an Outlook account. [Open Demo mode](http://localhost:5173/?demo=1)
 
-1. In **Mail**, select **Official transcript fee and pickup**. Read the incoming email summary above the message. The highlighted question shows where the student asks about both price and pickup. Open **Official policy sources** to check the evidence for the draft, or switch to the redacted view to inspect the text used for policy lookup.
+1. In **Mail**, select **Official transcript fee and pickup**. Read the incoming email summary above the message. The highlighted question shows where the student asks about both price and pickup. Open **Official policy sources** to check the evidence for the draft. To inspect the masked email used for policy lookup, choose **View redacted email** under **Assistant → Context → Hidden personal details**.
 2. Open **Ask Policy** for a follow-up about the selected email. In the draft, try changing the fee to an unsupported amount, then select **Verify Draft**. Review the flagged sentence and correct it. Choose **Insert into Outlook** to open the simulated reply with that draft, or **Reply** to write from scratch. Staff control sending.
 3. Open a **Needs Action** email. The review line names the offices responsible for handling it. Use **Context** to see the sender timeline and prior review decisions, or record an override if the routing needs to change.
 4. In **Policies**, find a policy by office or title, read its wording and open the official source. Staff can create and edit entries in the local catalog.

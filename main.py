@@ -4,6 +4,12 @@ Run from the project folder:  python3 main.py
 Process emails: python3 main.py data/testing.json
 Type a question, "demo" to send the 10 questions in data/cases.json, or "quit" to stop.
 The policies are in data/policies.json. This assistant does not browse the web.
+
+Classify history feature: type "classify" in the prompt -user is presented with several options to classify 
+the existing queries based on their corresponding UW office, policy, date, language, decision or 
+fact-checking result. Making use of the accumulated history data to give the user a better 
+understanding of the types of queries the help desk receives, while still keeping the original 
+messages and personal information private.
 """
 import json
 import sys

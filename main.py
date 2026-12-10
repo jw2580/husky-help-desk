@@ -4,6 +4,12 @@ Run from the project folder:  python3 main.py
 Process emails: python3 main.py data/testing.json
 Type a question, "demo" to send the 10 questions in data/cases.json, or "quit" to stop.
 The policies are in data/policies.json. This assistant does not browse the web.
+
+Classify history feature: type "classify" in the prompt -user is presented with several options to classify 
+the existing queries based on their corresponding UW office, policy, date, language, decision or 
+fact-checking result. Making use of the accumulated history data to give the user a better 
+understanding of the types of queries the help desk receives, while still keeping the original 
+messages and personal information private.
 """
 import json
 import sys
@@ -184,6 +190,82 @@ def run(message):
     print(result["reply"])
     return result
 
+# Newly added function/feature for data classification of the present contents of history.json file 
+# preserving privacy by not returning any actual infomation but giving data-based overview only.
+def classify_history():
+    history = load_data("history.json")
+
+    if not history:
+        print("No email history available yet.")
+        return
+
+    while True:
+        print("\nHISTORY CLASSIFICATION")
+        print("1. By UW office")
+        print("2. By policy")
+        print("3. By day")
+        print("4. By month")
+        print("5. By year")
+        print("6. By language")
+        print("7. By decision")
+        print("8. By fact-checking result")
+        print("0. Return to main menu")
+
+        choice = input("\nSelect an option: ").strip()
+
+        if choice == "0":
+            break
+
+        if choice not in ["1", "2", "3", "4",
+                          "5", "6", "7", "8"]:
+            print("Invalid option. Please try again.")
+            continue
+
+        counts = {}
+
+        for record in history:
+
+            if choice == "1":
+                category = record["office"]
+
+            elif choice == "2":
+                if record["policy"] is None:
+                    category = "No policy"
+                else:
+                    category = record["policy"]["title"]
+
+            elif choice == "3":
+                category = record["time"][:10]
+
+            elif choice == "4":
+                category = record["time"][:7]
+
+            elif choice == "5":
+                category = record["time"][:4]
+
+            elif choice == "6":
+                category = record["language"]
+
+            elif choice == "7":
+                category = record["decision"]
+
+            elif choice == "8":
+                if record["left_out"]:
+                    category = "Unsupported claims removed"
+                else:
+                    category = "No claims removed"
+
+            # Count the occurrences of each category.
+            counts[category] = counts.get(category, 0) + 1
+
+        print("\nCLASSIFICATION RESULTS")
+        print("---------------------------")
+
+        for category, count in counts.items():
+            print(f"{category}: {count}")
+
+        print(f"\nTotal queries: {len(history)}")
+
 
 def main():
     if len(sys.argv) > 1:
@@ -199,13 +281,18 @@ def main():
             run(email)
         return
 
-    print("Husky Help Desk. Type a question, demo, or quit.")
+    print("Husky Help Desk. Type a question, classify, demo, or quit.")
     while True:
         message = input("\n> ").strip()
         if message.lower() in ("quit", "exit"):
             break
         if not message:
             continue
+        ### for data classification option of the history.json data, counts only no actual entries for privacy reqs.
+        if message.lower() == "classify":
+            classify_history()
+            continue
+        ###
         if message.lower() == "demo":
             for case in load_data("cases.json")["cases"]:
                 print("\n> " + case["message"])

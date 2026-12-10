@@ -4,6 +4,7 @@ import {
   ArrowsLeftRight,
   CaretDown,
   CaretRight,
+  ChartBar,
   Check,
   CheckCircle,
   ClockCounterClockwise,
@@ -48,6 +49,7 @@ import {
 } from "../copilot/AssistantIcons";
 import { CopilotPanel, type CopilotTabId } from "../copilot/CopilotPanel";
 import { BatchImportModal, SimulateEmailModal } from "./OutlookModals";
+import { HistorySummaryDialog } from "./HistorySummaryDialog";
 import { PrivacyXrayBody } from "./PrivacyXrayBody";
 import { TriageLine } from "../copilot/TriageHeader";
 import { EmailSummary } from "../copilot/EmailIntake";
@@ -196,8 +198,10 @@ export function OutlookInboxView({
   const [toast, setToast] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [newMailOpen, setNewMailOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const replyButtonRef = useRef<HTMLButtonElement | null>(null);
   const selectedIdRef = useRef<number | null>(selectedId);
@@ -413,7 +417,7 @@ export function OutlookInboxView({
   );
 
   useEffect(() => {
-    if (shortcutsDisabled || importOpen || newMailOpen) return;
+    if (shortcutsDisabled || importOpen || newMailOpen || historyOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
       const key = e.key.toLowerCase();
@@ -438,6 +442,7 @@ export function OutlookInboxView({
     shortcutsDisabled,
     importOpen,
     newMailOpen,
+    historyOpen,
     visibleItems,
     selectedId,
     savingApprove,
@@ -900,13 +905,14 @@ export function OutlookInboxView({
               )}
               <div ref={moreMenuRef} className="relative">
                 <button
+                  ref={moreButtonRef}
                   type="button"
                   onClick={() => setMoreMenuOpen((v) => !v)}
                   aria-label="More mail actions"
                   aria-expanded={moreMenuOpen}
                   className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] transition-colors hover:bg-[var(--bg-hover)]"
                   style={{ color: "var(--ink-secondary)" }}
-                  title="More actions (Simulate incoming email, Import JSON, Export history)"
+                  title="More mail actions"
                 >
                   <DotsThree weight="bold" className="h-5 w-5" />
                 </button>
@@ -941,6 +947,20 @@ export function OutlookInboxView({
                     >
                       <UploadSimple weight="duotone" className="h-4 w-4" style={{ color: "var(--ink-muted)" }} />
                       Import JSON batch
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-haspopup="dialog"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setHistoryOpen(true);
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
+                      style={{ color: "var(--ink-primary)" }}
+                    >
+                      <ChartBar weight="duotone" className="h-4 w-4" style={{ color: "var(--ink-muted)" }} />
+                      History summary
                     </button>
                     <button
                       type="button"
@@ -1587,6 +1607,15 @@ export function OutlookInboxView({
         </div>
       </div>
 
+      {historyOpen && (
+        <HistorySummaryDialog
+          apiClient={apiClient}
+          onClose={() => {
+            setHistoryOpen(false);
+            moreButtonRef.current?.focus();
+          }}
+        />
+      )}
       <BatchImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}

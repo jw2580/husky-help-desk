@@ -89,6 +89,7 @@ function makeClient(overrides: Partial<CopilotApiClient> = {}): CopilotApiClient
     createPolicy: vi.fn(),
     updatePolicy: vi.fn(),
     getPolicyGaps: vi.fn(),
+    getHistorySummary: vi.fn(),
     runShadowReplay: vi.fn(),
     ...overrides,
   };

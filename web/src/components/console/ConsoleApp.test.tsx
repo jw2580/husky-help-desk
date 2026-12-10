@@ -1,11 +1,66 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DemoFixtureClient } from "../../adapters/api/demo";
+import type { HistoryGroupBy, HistorySummary } from "../../types/domain";
 import { AppShell } from "./AppShell";
 import { PrivacyXrayBody } from "./PrivacyXrayBody";
 
 describe("M3 Web Console (AC-M3-05..08)", () => {
+  it("opens History summary from More actions and returns to the selected email (AC-M3-15)", async () => {
+    const user = userEvent.setup();
+    const client = new DemoFixtureClient();
+    const exportHistory = vi.spyOn(client, "exportHistory");
+    render(<AppShell clientOverride={client} initialView="inbox" />);
+    const inbox = screen.getByRole("listbox", { name: "Inbox messages" });
+    const rows = await within(inbox).findAllByRole("option");
+    await user.click(rows[1]);
+    const more = screen.getByRole("button", { name: "More mail actions" });
+    await user.click(more);
+    await user.click(screen.getByRole("menuitem", { name: "History summary" }));
+
+    const dialog = within(screen.getByRole("dialog", { name: "History summary" }));
+    const group = dialog.getByRole("combobox", { name: "Group by" });
+    expect(group).toHaveFocus();
+    expect(group).toHaveValue("office");
+    expect(within(group).getAllByRole("option")).toHaveLength(8);
+    expect(dialog.getByText(/demo sample/i)).toBeVisible();
+    expect(await dialog.findByRole("rowheader", { name: "Registrar" })).toBeVisible();
+    await user.selectOptions(group, "language");
+    expect(await dialog.findByRole("rowheader", { name: "English" })).toBeVisible();
+    expect(dialog.queryByRole("rowheader", { name: "Registrar" })).toBeNull();
+    expect(exportHistory).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "History summary" })).toBeNull();
+    expect(more).toHaveFocus();
+    expect(rows[1]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("ignores superseded history counts and offers a safe retry for unreadable history", async () => {
+    const user = userEvent.setup();
+    let resolveOffice!: (summary: HistorySummary) => void;
+    const getHistorySummary = vi.fn<(group: HistoryGroupBy, signal?: AbortSignal) => Promise<HistorySummary>>()
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOffice = resolve; }))
+      .mockRejectedValueOnce(new Error("student@example.invalid"))
+      .mockResolvedValueOnce({ group_by: "decision", total: 0, buckets: [] });
+    const client = Object.assign(new DemoFixtureClient(), { getHistorySummary });
+    render(<AppShell clientOverride={client} initialView="inbox" />);
+    await user.click(screen.getByRole("button", { name: "More mail actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "History summary" }));
+    const dialog = within(screen.getByRole("dialog", { name: "History summary" }));
+    expect(dialog.getByRole("status")).toHaveTextContent(/loading/i);
+    await user.selectOptions(dialog.getByRole("combobox", { name: "Group by" }), "decision");
+    expect(await dialog.findByRole("alert")).not.toHaveTextContent("student@example.invalid");
+    expect(getHistorySummary.mock.calls[0][1]?.aborted).toBe(true);
+    await act(async () => resolveOffice({ group_by: "office", total: 8, buckets: [{ label: "Registrar", count: 8 }] }));
+    expect(dialog.queryByRole("rowheader", { name: "Registrar" })).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "Retry" }));
+    expect(await dialog.findByText(/no batch emails/i)).toBeVisible();
+    expect(dialog.getByRole("combobox", { name: "Group by" })).toHaveFocus();
+    expect(dialog.getByText("0")).toBeVisible();
+    expect(getHistorySummary).toHaveBeenLastCalledWith("decision", expect.any(AbortSignal));
+  });
+
   it("shows one catalog error and recovers both the list and the reader with one retry", async () => {
     const user = userEvent.setup();
     const client = new DemoFixtureClient();

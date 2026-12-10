@@ -216,6 +216,14 @@ export interface HistoryExportItem extends ActiveEmail {
   details?: Details | null;
 }
 
+export type HistoryGroupBy = "office" | "policy" | "day" | "month" | "year" | "language" | "decision" | "fact_check";
+
+export interface HistorySummary {
+  group_by: HistoryGroupBy;
+  total: number;
+  buckets: { label: string; count: number }[];
+}
+
 export interface PolicyGapKpis {
   total_emails: number;
   answered: number;

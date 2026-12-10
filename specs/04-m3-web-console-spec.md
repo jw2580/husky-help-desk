@@ -6,7 +6,7 @@
 | **Type** | Feature Spec (Milestone 3) |
 | **Status** | `Partially implemented` — Mail, Policies and analysis APIs implemented. AC-M3-11 through AC-M3-13 are pending. |
 | **Branch** | `testing-spec` |
-| **Last Updated** | `2026-12-09` |
+| **Last Updated** | `2026-12-10` |
 
 ## 1. Goal & Scope
 
@@ -129,11 +129,21 @@ web/src/components/console/
 - **AC-M3-12 (Queue and office membership after an override).** Override a Registrar email from **Needs Action** to an answered decision and a different office. In both Live and Demo, the email moves to **Auto-Handled** and the new office. The source queue count falls by one, the destination count rises by one, and the inbox total stays constant. Office and decision filters use their respective effective values. [M1 AC-M1-14](02-m1-core-api-spec.md)
 - **AC-M3-13 (Reach and search the complete queue).** Seed 101 matching emails with a unique search term in the oldest and a matching term on an email outside the selected queue or office. In both modes, staff can page to and open the oldest email. Searching from the first page returns that email and respects the active filters. Clearing search restores access to all 101 matching emails without duplicates.
 
+### Batch history summary (AC-M3-15)
+
+- In Mail, **More actions → History summary** opens one report with a **Group by** selector, a count table and the total number of processed emails. It opens on **UW office**. The other choices are cited policy, day, month, year, language, decision and fact-check result. The dialog labels its source. Closing it returns staff to the same message.
+- The CLI command `classify` offers the same eight report choices. Each selection uses the same aggregation as the Live web report; entering `0` returns to the main prompt.
+- Live reads the latest local CLI batch history (`data/history.json`) at request time. The browser inbox uses separate SQL storage. Demo shows labeled synthetic sample counts offline. The report covers the whole batch history independently of the selected email, queue and office.
+- `GET /api/history/summary?group_by=office` accepts `office|policy|day|month|year|language|decision|fact_check` and returns only `{group_by, total, buckets: [{label, count}]}`. Count each saved email once in the total, including repeat processing. Count an email once per distinct official policy cited, accepting the older single citation; the sum of policy buckets may exceed the total.
+- Use canonical office, policy, language and decision labels, or parsed calendar dates from the email timestamp. Use neutral labels for missing or unrecognized metadata. A record without cited policies belongs to **No cited policy**. Never send raw messages, identifying fields or arbitrary stored strings to the browser. The report reads locally and makes no model calls.
+- New CLI batch records carry the actual overall fact-check result when verification completes; explicitly skipped checks are **Not checked**. Unavailable outcomes and older records without a reliable outcome are **Unknown**. An empty list of rejected claims alone cannot establish a successful check.
+- A missing or empty history produces zero emails. An unreadable or invalid history file produces a generic recoverable error. Changing a grouping or reopening the dialog cannot display a stale response. Exercise these cases with synthetic history, including multiple policies, a skipped check and unrecognized identifying labels.
+
 ## 5. Verification Plan (Vertical TDD Slices)
 
 1. **Slice 1 — `llm/insights.py`**: `tests/test_insights.py` (`AC-M3-01`, `AC-M3-02` pure replay + regression & error degradation).
 2. **Slice 2 — FastAPI insights & shadow-replay routes**: `tests/test_api.py` (`AC-M3-01`, `AC-M3-02`, `AC-M3-03`).
 3. **Slice 3 — Extended `HttpCopilotClient` & `DemoFixtureClient`**: `web/src/adapters/api/http.test.ts` (`AC-M3-04`).
-4. **Console UI.** Exercise Mail and Policies, catalog editing, current commands, old bookmarks, and the redacted reading pane in `web/src/components/console/ConsoleApp.test.tsx` (AC-M3-05 through AC-M3-08 and AC-M3-14).
+4. **Console UI.** Exercise Mail and Policies, catalog editing, current commands, old bookmarks, and the redacted reading pane in `web/src/components/console/ConsoleApp.test.tsx` (AC-M3-05 through AC-M3-08 and AC-M3-14). Cover AC-M3-15 with the API, CLI and web history-summary tests, including switching groups and closing the dialog.
 5. **Slice 5 — `Dockerfile`, `docker-compose.yml`, `.env.example` & Dual Build**: `python3 -m unittest discover`, `npm --prefix web run test`, `npm --prefix web run build`, `npm --prefix web run build:ext`, and manifest checks (`AC-M3-08`, `AC-M3-09`).
 6. **Pending tests.** Exercise cross-page selection in `web/src/components/console/ConsoleApp.test.tsx`. Use the same expected KPI, queue and search results in `tests/test_insights.py`, `tests/test_api.py` and the Demo adapter tests where each operation is exposed.

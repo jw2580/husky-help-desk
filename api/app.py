@@ -30,6 +30,7 @@ from api.schemas import (
     FollowupResponse,
     HealthResponse,
     HistoryExportItem,
+    HistorySummaryResponse,
     OfficeLiteral,
     PolicyCreate,
     PolicyGapsResponse,
@@ -47,6 +48,7 @@ from llm.copilot import (
     summarize_native_language,
     verify_staff_draft,
 )
+from llm.history_summary import HistoryGroup, HistorySummaryUnavailable, read_batch_history_summary
 from llm.insights import compute_policy_gaps, run_shadow_replay
 from llm.intake import summarize_intake
 from llm.provider import provider_status
@@ -237,6 +239,13 @@ def _build_email_router(
     )
     def export_history() -> list[dict]:
         return repo.export_history()
+
+    @router.get("/history/summary", response_model=HistorySummaryResponse)
+    def history_summary(group_by: HistoryGroup = "office") -> dict:
+        try:
+            return read_batch_history_summary(group_by, official_policies)
+        except HistorySummaryUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return router
 

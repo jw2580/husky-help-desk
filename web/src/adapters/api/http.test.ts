@@ -11,6 +11,20 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("HttpCopilotClient", () => {
+  it("fetches only the count report for the selected history grouping (AC-M3-15)", async () => {
+    const summary = { group_by: "month", total: 2, buckets: [{ label: "2026-12", count: 2 }] };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(summary));
+    const client = new HttpCopilotClient("http://127.0.0.1:8000", fetchMock);
+    const signal = new AbortController().signal;
+
+    expect(await client.getHistorySummary("month", signal)).toEqual(summary);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/api/history/summary?group_by=month",
+      expect.objectContaining({ method: "GET", signal }),
+    );
+  });
+
   it("calls analyzeEmail with normalized base URL and forwards AbortSignal", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: 7, cached: false }));
     const client = new HttpCopilotClient("http://127.0.0.1:8000/", fetchMock);
@@ -136,6 +150,28 @@ describe("HttpCopilotClient", () => {
 });
 
 describe("DemoFixtureClient", () => {
+  it("provides all eight grouped views of the synthetic batch offline (AC-M3-15)", async () => {
+    const demo = new DemoFixtureClient();
+    const groupings = ["office", "policy", "day", "month", "year", "language", "decision", "fact_check"] as const;
+
+    for (const groupBy of groupings) {
+      const summary = await demo.getHistorySummary(groupBy);
+      expect(summary.group_by).toBe(groupBy);
+      expect(summary.total).toBe(10);
+      expect(Object.keys(summary).sort()).toEqual(["buckets", "group_by", "total"]);
+      const counts = summary.buckets.map(({ count }) => count);
+      expect(counts.length).toBeGreaterThan(0);
+      expect(counts.reduce((sum, count) => sum + count, 0)).toBe(groupBy === "policy" ? 11 : 10);
+      for (const bucket of summary.buckets) {
+        expect(Object.keys(bucket).sort()).toEqual(["count", "label"]);
+      }
+    }
+    expect((await demo.getHistorySummary("office")).buckets).toContainEqual({ label: "Registrar", count: 3 });
+    const controller = new AbortController();
+    controller.abort();
+    await expect(demo.getHistorySummary("day", controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("summarizes every seeded email and highlights the student's own words in source order", async () => {
     const demo = new DemoFixtureClient();
     const { items } = await demo.listEmails();

@@ -301,6 +301,48 @@ class WorkflowTests(unittest.TestCase):
                              "left_out", "staff_note"} <= record.keys())
         self.assertEqual(history[1]["decision"], "human")
 
+    def test_batch_history_records_completed_skipped_and_failed_fact_checks(self):
+        email = {"time": "2026-12-04", "email_id": "test@example.com",
+                 "subject": "Transcript", "body": "What is the fee?"}
+        cases = [
+            ("answered", {"status": "supported", "checks": [{"claim": "The fee is $13.", "status": "supported"}]}),
+            ("answered", {"status": "needs_review", "checks": [{"claim": "The fee is $12.", "status": "unsupported"}]}),
+            ("human", None),
+            ("answered", ReadTimeout("Checker unavailable")),
+        ]
+        with tempfile.TemporaryDirectory() as folder, patch.object(utils, "DATA_FOLDER", Path(folder)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            for decision, outcome in cases:
+                self.decision.return_value = decision
+                with patch.object(main, "check_answer") as checker:
+                    if isinstance(outcome, Exception):
+                        checker.side_effect = outcome
+                    else:
+                        checker.return_value = outcome
+                    main.run(email)
+                    if outcome is None:
+                        checker.assert_not_called()
+            saved = utils.load_data("history.json")
+        self.assertEqual([row["fact_check_status"] for row in saved],
+                         ["supported", "needs_review", "not_checked", "unknown"])
+
+    def test_classify_command_shows_only_safe_counts_and_returns_to_main_prompt(self):
+        row = {"office": "registrar", "language": "private@example.invalid",
+               "body": "Synthetic private message"}
+        with tempfile.TemporaryDirectory() as folder, patch.object(utils, "DATA_FOLDER", Path(folder)), \
+                patch.object(sys, "argv", ["main.py"]), \
+                patch("builtins.input", side_effect=["classify", "6", "0", "quit"]), \
+                patch.object(main, "analyze_question") as analyze, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            utils.save_data("history.json", [row])
+            main.main()
+            self.assertEqual(utils.load_data("history.json"), [row])
+        analyze.assert_not_called()
+        self.assertIn("Unknown: 1", output.getvalue())
+        self.assertIn("Total emails: 1", output.getvalue())
+        self.assertNotIn(row["language"], output.getvalue())
+        self.assertNotIn(row["body"], output.getvalue())
+
     def test_transport_failure_is_logged_and_next_email_continues(self):
         email = {"time": "2026-12-04 17:30", "email_id": "test@example.com",
                  "subject": "Transcript", "body": "What is the fee?"}

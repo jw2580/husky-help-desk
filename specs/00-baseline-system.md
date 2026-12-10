@@ -60,7 +60,7 @@ List of objects where every field is a `str`:
   "details": {"deadlines": [], "fees": [], "required_documents": []} // present only when policies are selected
 }
 ```
-When written by `run(email)` to `data/history.json`, the record merges `{**email, **result}`.
+When written by `run(email)` to `data/history.json`, the record merges `{**email, **result}`. New batch records also store `fact_check_status`: `supported` or `needs_review` after a completed check, `not_checked` for a skipped check, and `unknown` if the checker failed. The CLI `classify` command and the Live web report treat a missing status in older records as unknown. [Batch history summary](04-m3-web-console-spec.md#batch-history-summary-ac-m3-15)
 
 ## 4. Module Seams & Acceptance Criteria
 

@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from llm.history_summary import HistoryGroup
+
 OfficeLiteral = Literal[
     "registrar",
     "international_student",
@@ -155,6 +157,17 @@ class HistoryExportItem(EmailInput):
     staff_note: str
     private_data: PrivateDataModel
     details: DetailsModel | None = None
+
+
+class HistorySummaryBucket(BaseModel):
+    label: str
+    count: int
+
+
+class HistorySummaryResponse(BaseModel):
+    group_by: HistoryGroup
+    total: int
+    buckets: list[HistorySummaryBucket]
 
 
 class EmailRecordResponse(HistoryExportItem):

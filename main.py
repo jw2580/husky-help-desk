@@ -5,11 +5,8 @@ Process emails: python3 main.py data/testing.json
 Type a question, "demo" to send the 10 questions in data/cases.json, or "quit" to stop.
 The policies are in data/policies.json. This assistant does not browse the web.
 
-Classify history feature: type "classify" in the prompt -user is presented with several options to classify 
-the existing queries based on their corresponding UW office, policy, date, language, decision or 
-fact-checking result. Making use of the accumulated history data to give the user a better 
-understanding of the types of queries the help desk receives, while still keeping the original 
-messages and personal information private.
+Type "classify" for counts of saved batch emails by office, policy, date, language,
+decision or fact-check result. The report displays only category names and counts.
 """
 import json
 import sys
@@ -21,6 +18,7 @@ from httpx import TransportError
 from llm.copilot import grounded_chat_answer, partition_checked_claims, verified_policies
 from llm.details import extract
 from llm.fact_check import check_answer
+from llm.history_summary import HistorySummaryUnavailable, read_batch_history_summary
 from llm.language import to_english
 from llm.privacy import redact
 from llm.reply import draft_policy_answer, request_decision
@@ -80,7 +78,8 @@ def fallback_result(result, stage, *, private_request=False):
 def analyze_question(message, *, policies=None, interactive=False):
     """Process one question and return (result, context) without mutating disk state."""
     result = empty_result()
-    context = {"redacted_text": "", "urgency": "normal", "selected_policies": []}
+    context = {"redacted_text": "", "urgency": "normal", "selected_policies": [],
+               "fact_check_status": "not_checked"}
     # Check the original too: translation must not erase a private-data request.
     private_request = is_private_request(message)
     stage = "translation"
@@ -126,7 +125,9 @@ def analyze_question(message, *, policies=None, interactive=False):
         if selected and draft["answer"]:
             stage = "fact checking"
             policy_text = " ".join(policy["text"] for policy in selected)
+            context["fact_check_status"] = "unknown"
             checked = check_answer(draft["answer"], policy_text, question=question)
+            context["fact_check_status"] = checked.get("status", "unknown")
             supported, result["left_out"] = partition_checked_claims(checked)
             if interactive and supported:
                 selected = verified_policies(selected, supported)
@@ -179,8 +180,9 @@ def run(message):
     # Preserve the original email for staff; only its question goes to the tools.
     email = message if isinstance(message, dict) else None
     question = f"Subject: {email['subject']}\n{email['body']}" if email else message
-    result = handle_question(question)
+    result, context = analyze_question(question)
     if email:
+        result["fact_check_status"] = context["fact_check_status"]
         try:
             history = load_data("history.json")
         except FileNotFoundError:
@@ -190,14 +192,11 @@ def run(message):
     print(result["reply"])
     return result
 
-# Newly added function/feature for data classification of the present contents of history.json file 
-# preserving privacy by not returning any actual infomation but giving data-based overview only.
-def classify_history():
-    history = load_data("history.json")
 
-    if not history:
-        print("No email history available yet.")
-        return
+def classify_history():
+    """Show batch history counts without displaying individual emails."""
+    groups = {"1": "office", "2": "policy", "3": "day", "4": "month",
+              "5": "year", "6": "language", "7": "decision", "8": "fact_check"}
 
     while True:
         print("\nHISTORY CLASSIFICATION")
@@ -212,59 +211,22 @@ def classify_history():
         print("0. Return to main menu")
 
         choice = input("\nSelect an option: ").strip()
-
         if choice == "0":
             break
-
-        if choice not in ["1", "2", "3", "4",
-                          "5", "6", "7", "8"]:
+        if choice not in groups:
             print("Invalid option. Please try again.")
             continue
 
-        counts = {}
-
-        for record in history:
-
-            if choice == "1":
-                category = record["office"]
-
-            elif choice == "2":
-                if record["policy"] is None:
-                    category = "No policy"
-                else:
-                    category = record["policy"]["title"]
-
-            elif choice == "3":
-                category = record["time"][:10]
-
-            elif choice == "4":
-                category = record["time"][:7]
-
-            elif choice == "5":
-                category = record["time"][:4]
-
-            elif choice == "6":
-                category = record["language"]
-
-            elif choice == "7":
-                category = record["decision"]
-
-            elif choice == "8":
-                if record["left_out"]:
-                    category = "Unsupported claims removed"
-                else:
-                    category = "No claims removed"
-
-            # Count the occurrences of each category.
-            counts[category] = counts.get(category, 0) + 1
-
+        try:
+            summary = read_batch_history_summary(groups[choice])
+        except HistorySummaryUnavailable:
+            print("Batch history is unavailable. Check the file and try again.")
+            continue
         print("\nCLASSIFICATION RESULTS")
         print("---------------------------")
-
-        for category, count in counts.items():
-            print(f"{category}: {count}")
-
-        print(f"\nTotal queries: {len(history)}")
+        for bucket in summary["buckets"]:
+            print(f"{bucket['label']}: {bucket['count']}")
+        print(f"Total emails: {summary['total']}")
 
 
 def main():
@@ -288,11 +250,9 @@ def main():
             break
         if not message:
             continue
-        ### for data classification option of the history.json data, counts only no actual entries for privacy reqs.
         if message.lower() == "classify":
             classify_history()
             continue
-        ###
         if message.lower() == "demo":
             for case in load_data("cases.json")["cases"]:
                 print("\n> " + case["message"])

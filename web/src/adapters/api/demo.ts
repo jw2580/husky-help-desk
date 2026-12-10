@@ -18,6 +18,8 @@ import {
   type FollowupResponse,
   type HealthResponse,
   type HistoryExportItem,
+  type HistoryGroupBy,
+  type HistorySummary,
   type ListEmailsParams,
   type NativeSummary,
   type Office,
@@ -36,6 +38,23 @@ import {
 import { ApiClientError, type CopilotApiClient } from "./types";
 
 const BINDING_DISCLAIMER = "Official English policy text is binding.";
+
+// Prepared aggregates for a ten-email synthetic CLI batch, independent of the simulated inbox.
+const SAMPLE_HISTORY_COUNTS: Record<HistoryGroupBy, [string, number][]> = {
+  office: [["Registrar", 3], ["Financial Aid", 2], ["Housing & Food", 2], ["UW-IT", 2], ["ISS (International)", 1]],
+  policy: [
+    ["Official transcripts", 3], ["Duo bypass codes", 2], ["Housing prepayment", 2],
+    ["FAFSA and WASFA dates", 1], ["No cited policy", 1], ["Travel signatures", 1],
+    ["Winter 2027 aid and tuition dates", 1],
+  ],
+  day: [["2026-12-09", 4], ["2026-12-08", 3], ["2026-11-01", 2], ["2025-11-03", 1]],
+  month: [["2026-12", 7], ["2026-11", 2], ["2025-11", 1]],
+  year: [["2026", 9], ["2025", 1]],
+  language: [["English", 7], ["Spanish", 2], ["Chinese", 1]],
+  decision: [["Answered", 6], ["Needs staff", 3], ["Refused", 1]],
+  fact_check: [["Supported", 6], ["Not checked", 2], ["Needs review", 1], ["Unknown", 1]],
+};
+
 const REFUSAL_TEXT =
   "I'm sorry, but I cannot share private records, previous emails, or personal information about others.";
 
@@ -632,6 +651,13 @@ export class DemoFixtureClient implements CopilotApiClient {
     return Array.from(this.byId.values())
       .sort((a, b) => a.id - b.id)
       .map(toHistoryItem);
+  }
+
+  async getHistorySummary(groupBy: HistoryGroupBy, signal?: AbortSignal): Promise<HistorySummary> {
+    signal?.throwIfAborted();
+    await this.delay(signal);
+    const buckets = SAMPLE_HISTORY_COUNTS[groupBy].map(([label, count]) => ({ label, count }));
+    return { group_by: groupBy, total: 10, buckets };
   }
 
   async listPolicies(signal?: AbortSignal): Promise<PolicyRecord[]> {

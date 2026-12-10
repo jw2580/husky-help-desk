@@ -12,6 +12,8 @@ import type {
   FollowupResponse,
   HealthResponse,
   HistoryExportItem,
+  HistoryGroupBy,
+  HistorySummary,
   ListEmailsParams,
   PolicyGapsResponse,
   PolicyRecord,
@@ -169,6 +171,13 @@ export class HttpCopilotClient implements CopilotApiClient {
 
   exportHistory(signal?: AbortSignal): Promise<HistoryExportItem[]> {
     return this.request<HistoryExportItem[]>("/api/export/history", {
+      method: "GET",
+      signal,
+    });
+  }
+
+  getHistorySummary(groupBy: HistoryGroupBy, signal?: AbortSignal): Promise<HistorySummary> {
+    return this.request<HistorySummary>(`/api/history/summary?group_by=${groupBy}`, {
       method: "GET",
       signal,
     });

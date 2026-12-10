@@ -24,6 +24,8 @@ Use the inbox’s **More actions** menu to simulate an incoming email or import 
 
 In Live mode, newly analyzed messages get a short English summary for staff. Each highlighted passage uses the student's original wording, including for non-English mail. A status update can have a summary with no highlighted request. The Outlook side panel shows the same summary and request excerpts beside the message. Demo mode includes prepared summaries and highlights for its sample emails. Use Live mode to analyze your own text.
 
+Open **More actions → History summary** to see how many processed emails fall into each office, cited policy, date, language, decision or fact-check category. Live reads the CLI batch history in `data/history.json`; emails processed in the web inbox are stored separately. Demo shows a ten-email sample. Only category labels and counts are returned.
+
 ## Run the local model
 
 Live mode uses Python 3.11 or newer, FastAPI, and a local Ollama installation with `llama3.2`. Start the Ollama app or run `ollama serve` in a separate terminal. With the web server still running, start the API from the repository root.
@@ -51,7 +53,7 @@ Open a message on `outlook.office.com` or `outlook.live.com`, click the extensio
 
 ### Use the command line
 
-From the activated Python environment, run `python main.py` to type a policy question. Enter `quit` to exit. To process a batch, run the following command.
+From the activated Python environment, run `python main.py` to type a policy question. Enter `classify` for the same batch reports available in Mail. Choose `0` to return to the prompt and `quit` to exit. To process a batch, run the following command.
 
 ```sh
 python main.py data/blind_testing.json

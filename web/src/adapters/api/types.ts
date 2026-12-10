@@ -11,6 +11,8 @@ import type {
   FollowupResponse,
   HealthResponse,
   HistoryExportItem,
+  HistoryGroupBy,
+  HistorySummary,
   ListEmailsParams,
   PolicyGapsResponse,
   PolicyRecord,
@@ -31,6 +33,7 @@ export interface CopilotApiClient {
   getEmailDetail(recordId: number, signal?: AbortSignal): Promise<EmailDetailResponse>;
   analyzeBatch(emails: ActiveEmail[], signal?: AbortSignal): Promise<BatchAnalyzeResponse>;
   exportHistory(signal?: AbortSignal): Promise<HistoryExportItem[]>;
+  getHistorySummary(groupBy: HistoryGroupBy, signal?: AbortSignal): Promise<HistorySummary>;
   listPolicies(signal?: AbortSignal): Promise<PolicyRecord[]>;
   createPolicy(policy: PolicyRecord): Promise<PolicyRecord>;
   updatePolicy(policyId: string, policy: PolicyUpdateRequest): Promise<PolicyRecord>;

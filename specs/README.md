@@ -8,13 +8,13 @@ The Python CLI, local API, Outlook Web side panel, and staff console use the sam
 | `PRD-001` | [01-product-roadmap.md](01-product-roadmap.md) | Product Roadmap / PRD | `Approved` | Competitive positioning, user pain points, KPIs, surface split, and M1–M3 milestones |
 | `SPEC-002` | [02-m1-core-api-spec.md](02-m1-core-api-spec.md) | Feature Spec (M1) | `Partially implemented` | Email analysis, staff draft verification, storage, reviews, and policy retrieval |
 | `SPEC-003` | [03-m2-outlook-copilot-spec.md](03-m2-outlook-copilot-spec.md) | Feature Spec (M2) | `Partially implemented` | Chrome side panel, Outlook draft insertion, dual-language replies, and Pre-Send Check |
-| `SPEC-004` | [04-m3-web-console-spec.md](04-m3-web-console-spec.md) | Feature Spec (M3) | `Partially implemented` | Mail, incoming email summaries and request highlights, policy catalog, and APIs for gap analysis and replay |
+| `SPEC-004` | [04-m3-web-console-spec.md](04-m3-web-console-spec.md) | Feature Spec (M3) | `Partially implemented` | Mail, incoming email summaries and request highlights, policy catalog, batch history summary, and APIs for gap analysis and replay |
 
 ## Which paths exercise the live pipeline?
 
 | Entry point | What it exercises |
 |---|---|
-| Interactive CLI | `python3 main.py` accepts a typed question and uses local Ollama chat to compose a policy answer from verified passages. |
+| Interactive CLI | `python3 main.py` accepts a typed question and uses local Ollama chat to compose a policy answer from verified passages. Enter `classify` for offline batch history counts. |
 | Batch CLI | `python3 main.py data/blind_testing.json` runs Language, Privacy, Sorter, Fact Check, and Details as applicable. A refusal or referral can end analysis early. For a regression run that preserves the existing history, use the [baseline verification instructions](00-baseline-system.md#5-verification-matrix). |
 | Browser console in Demo mode (`?demo=1`) | Sample emails, prepared analyses, and a simulated mailbox let staff try the interface offline. |
 | Browser console in Live mode (`?mode=live`) | Analyzing a new email calls FastAPI and the same Python pipeline as the CLI. Cached analyses reuse the saved result. The browser mailbox and reply composer are simulated. |

@@ -9,6 +9,7 @@ import ollama
 from httpx import TransportError
 
 if __package__:
+    from .email_formatting import email_body
     from .fact_check import check_answer
     from .privacy import redact
     from .provider import chat_json, generate_json, provider_status
@@ -17,6 +18,7 @@ if __package__:
     from .retriever import retrieve_policies, tokenize
     from .utils import read_json, split_sentences
 else:
+    from email_formatting import email_body
     from fact_check import check_answer
     from privacy import redact
     from provider import chat_json, generate_json, provider_status
@@ -143,6 +145,7 @@ def verify_staff_draft(
     """Verify every sentence of a staff-edited reply against official policy text."""
     if not isinstance(draft_text, str) or not draft_text.strip():
         raise ValueError("draft_text must be a non-empty string.")
+    draft_text = email_body(draft_text)
     sentences = split_sentences(draft_text)
     if not sentences:
         raise ValueError("draft_text must contain at least one sentence.")

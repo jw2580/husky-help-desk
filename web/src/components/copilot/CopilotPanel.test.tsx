@@ -134,7 +134,9 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
     expect(screen.getByRole("mark")).toHaveTextContent(ask);
     expect(screen.queryByText("Made-up text")).toBeNull();
     await user.click(screen.getByRole("button", { name: /Insert into Outlook/i }));
-    expect(await adapter.readComposeDraft()).toBe(HUMAN_RECORD.reply);
+    expect(await adapter.readComposeDraft()).toBe(
+      `Hi,\n\n${HUMAN_RECORD.reply}\n\nBest wishes,\nHusky Help Desk`,
+    );
     await user.click(screen.getByRole("button", { name: /2 hidden/ }));
     expect(screen.queryByRole("mark")).toBeNull();
     expect(screen.getByText(summary)).toBeVisible();

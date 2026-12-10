@@ -1,3 +1,4 @@
+import { emailBody, formatEmailReply } from "../../lib/emailFormatting";
 import { SAMPLE_EMAILS, SAMPLE_POLICIES, sampleIntake, type DemoPolicy } from "../../data/sampleEmails";
 import { isNonEnglish, safeExternalUrl } from "../../lib/utils";
 import {
@@ -282,7 +283,7 @@ function classifyDemoEmail(email: ActiveEmail, id: number): EmailRecord {
     language,
     office,
     decision,
-    reply,
+    reply: formatEmailReply(reply),
     policy: selected[0] ? { title: selected[0].title, url: selected[0].url } : null,
     policies: selected.map((p) => ({ title: p.title, url: p.url })),
     left_out: leftOut,
@@ -494,7 +495,8 @@ export class DemoFixtureClient implements CopilotApiClient {
     req: DraftVerifyRequest,
     signal?: AbortSignal,
   ): Promise<DraftVerifyResponse> {
-    if (!req.draft_text.trim()) {
+    const body = emailBody(req.draft_text);
+    if (!body) {
       throw new ApiClientError("draft_text must not be blank.", { status: 400 });
     }
     let scope = this.policies;
@@ -508,7 +510,7 @@ export class DemoFixtureClient implements CopilotApiClient {
     }
 
     await this.delay(signal);
-    const checks = splitSentences(req.draft_text).map((claim) => {
+    const checks = splitSentences(body).map((claim) => {
       if (/^(thank you for reaching out|a staff member at the)/i.test(claim)) {
         return { claim, status: "supported" as const, matched_policies: [] };
       }

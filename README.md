@@ -26,6 +26,11 @@ In Live mode, newly analyzed messages get a short English summary for staff. Eac
 
 Open **More actions → History summary** to see how many processed emails fall into each office, cited policy, date, language, decision or fact-check category. Live reads the CLI batch history in `data/history.json`; emails processed in the web inbox are stored separately. Demo shows a ten-email sample. Only category labels and counts are returned.
 
+Generated email drafts use a standard “Hi,” greeting and “Best wishes,” closing,
+followed by “Husky Help Desk.” The same plain-text format is used in Demo and Live
+mode and preserved when inserted into Outlook. Verify Draft checks the body, not
+these fixed template lines. Staff can edit the draft and signature before sending.
+
 ## Run the local model
 
 Live mode uses Python 3.11 or newer, FastAPI, and a local Ollama installation with `llama3.2`. Start the Ollama app or run `ollama serve` in a separate terminal. With the web server still running, start the API from the repository root.

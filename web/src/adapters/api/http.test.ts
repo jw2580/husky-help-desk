@@ -150,6 +150,71 @@ describe("HttpCopilotClient", () => {
 });
 
 describe("DemoFixtureClient", () => {
+  it("tracks unread on delivery and explicit reads across cached and refreshed analyses", async () => {
+    const demo = new DemoFixtureClient();
+    const { items } = await demo.listEmails();
+    expect(items.filter((item) => item.unread)).toHaveLength(3);
+    const incoming = { time: "2027-01-02T09:00:00Z", email_id: "new@example.test", subject: "New mail", body: "Hello" };
+    const { records: [newMail] } = await demo.analyzeBatch([incoming]);
+    expect(newMail.unread).toBe(true);
+    expect((await demo.getEmailDetail(newMail.id)).unread).toBe(true);
+    demo.setEmailUnread(newMail.id, false);
+    expect((await demo.analyzeEmail(incoming)).unread).toBe(false);
+    expect((await demo.analyzeEmail({ ...incoming, force_refresh: true })).unread).toBe(false);
+    demo.setEmailUnread(newMail.id, true);
+    expect((await demo.listEmails()).items.find((row) => row.id === newMail.id)?.unread).toBe(true);
+  });
+
+  it("preserves read state only for seeded messages when the preview is reloaded", async () => {
+    const demo = new DemoFixtureClient(0, true);
+    const seeded = (await demo.listEmails()).items.find((item) => item.unread)!;
+    demo.setEmailUnread(seeded.id, false);
+    try {
+      const reloaded = new DemoFixtureClient(0, true);
+      expect((await reloaded.listEmails()).items.find((item) => item.id === seeded.id)?.unread).toBe(false);
+      expect((await new DemoFixtureClient().listEmails()).items.find((item) => item.id === seeded.id)?.unread).toBe(true);
+    } finally {
+      window.localStorage.removeItem(`hhd_seed_v1_unread_${seeded.id}`);
+    }
+  });
+
+  it("records only explicit sandbox sends and retains that status across reanalysis and demo reload", async () => {
+    const demo = new DemoFixtureClient(0, true);
+    const mail = (await demo.listEmails()).items[0];
+    expect(mail.reply_recorded_at).toBeNull();
+    demo.setEmailUnread(mail.id, false);
+    const { reply } = await demo.getEmailDetail(mail.id);
+    const reviewed = await demo.submitReview(mail.id, { review_status: "approved", final_reply: reply });
+    expect(reviewed.reply_recorded_at).toBeNull();
+    try {
+      const sent = demo.recordSandboxReply(mail.id)!;
+      expect(sent.reply_recorded_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect((await demo.analyzeEmail({ ...mail, force_refresh: true })).reply_recorded_at).toBe(sent.reply_recorded_at);
+      const reloaded = new DemoFixtureClient(0, true);
+      expect((await reloaded.listEmails()).items[0].reply_recorded_at).toBe(sent.reply_recorded_at);
+      expect((await new DemoFixtureClient().listEmails()).items[0].reply_recorded_at).toBeNull();
+      const fresh = await demo.analyzeEmail({ email_id: "new@example.test", time: "2027-01-01", subject: "New", body: "Hello" });
+      expect(fresh.reply_recorded_at).toBeNull();
+      expect(demo.recordSandboxReply(9999)).toBeUndefined();
+    } finally {
+      window.localStorage.removeItem(`hhd_seed_v1_unread_${mail.id}`);
+      window.localStorage.removeItem(`hhd_seed_v1_replied_${mail.id}`);
+    }
+  });
+
+  it("paginates in received order even when a batch contains backdated or offset timestamps", async () => {
+    const demo = new DemoFixtureClient();
+    const sample = { email_id: "ordering@example.test", body: "Hello" };
+    await demo.analyzeBatch([
+      { ...sample, time: "2026-12-12T08:00:00-08:00", subject: "Newest" },
+      { ...sample, time: "2026-12-12T12:00:00Z", subject: "Tied earlier" },
+      { ...sample, time: "2026-12-12T12:00:00Z", subject: "Tied later" },
+      { ...sample, time: "2026-11-10T12:00:00Z", subject: "Backdated" },
+    ]);
+    expect((await demo.listEmails({ limit: 2 })).items.map((item) => item.subject)).toEqual(["Newest", "Tied later"]);
+    expect((await demo.listEmails({ offset: 2, limit: 2 })).items.map((item) => item.subject)).toEqual(["Tied earlier", "Backdated"]);
+  });
+
   it("provides all eight grouped views of the synthetic batch offline (AC-M3-15)", async () => {
     const demo = new DemoFixtureClient();
     const groupings = ["office", "policy", "day", "month", "year", "language", "decision", "fact_check"] as const;

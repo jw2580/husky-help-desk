@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   ArrowsClockwise,
@@ -7,7 +7,9 @@ import {
   Moon,
   Pause,
   Play,
+  SidebarSimple,
   Sun,
+  Sparkle,
   WifiSlash,
   X,
 } from "@phosphor-icons/react";
@@ -26,6 +28,7 @@ import { DraftWorkspace } from "./DraftWorkspace";
 import { FollowupTab } from "./FollowupTab";
 import { ReviewPopover } from "./ReviewPopover";
 import { TriageHeader } from "./TriageHeader";
+import "./margin-assistant.css";
 
 export type CopilotTabId = "draft" | "ask" | "context";
 
@@ -40,9 +43,11 @@ export interface CopilotPanelProps {
   onSwitchToLive?: () => void;
   debounceMs?: number;
   hydratedRecord?: AnalyzeEmailResponse | null;
+  editedDrafts?: Map<string, string>;
   onRecordMutated?: (updated: EmailRecord) => void;
   liveComposerText?: string | null;
   compactHeader?: boolean;
+  onHide?: () => void;
   hasReadingPane?: boolean;
   contextPanel?: ReactNode;
   contextCount?: number;
@@ -74,7 +79,6 @@ function CalmCheckingState({ subject, debouncing }: { subject: string; debouncin
         style={{ border: "1px solid var(--accent-border)" }}
       >
         <div className="flex flex-col items-center">
-          <HuskyAvatar size="md" mood="working" className="mb-3.5" />
           <p
             className="font-display m-0 text-[14px] font-semibold"
             style={{ color: "var(--ink-primary)" }}
@@ -146,9 +150,11 @@ export function CopilotPanel({
   onSwitchToLive,
   debounceMs,
   hydratedRecord,
+  editedDrafts,
   onRecordMutated,
   liveComposerText,
   compactHeader = false,
+  onHide,
   hasReadingPane = false,
   contextPanel,
   contextCount = 0,
@@ -156,9 +162,13 @@ export function CopilotPanel({
 }: CopilotPanelProps) {
   const copilot = useCopilot(mailAdapter, apiClient, debounceMs, {
     hydratedRecord,
+    editedDrafts,
     onRecordMutated,
     liveComposerText,
   });
+  const tabPrefix = useId();
+  const panelRef = useRef<HTMLElement>(null);
+  const hasContextPanel = !!contextPanel;
   const [activeTab, setActiveTab] = useState<CopilotTabId>("draft");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -210,10 +220,15 @@ export function CopilotPanel({
 
   useEffect(() => {
     if (!requestedTab) return;
-    if (requestedTab.tab === "context" && !contextPanel) return;
+    if (requestedTab.tab === "context" && !hasContextPanel) return;
     setActiveTab(requestedTab.tab);
     setReviewOpen(false);
-  }, [requestedTab, contextPanel]);
+    const frame = requestAnimationFrame(() => {
+      const tab = document.getElementById(`${tabPrefix}-${requestedTab.tab}`);
+      (tab ?? panelRef.current)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requestedTab, hasContextPanel, tabPrefix]);
 
   const handleSaveSettings = (e: FormEvent) => {
     e.preventDefault();
@@ -255,24 +270,33 @@ export function CopilotPanel({
   return (
     <MotionConfig reducedMotion="user">
       <aside
+        ref={panelRef}
+        tabIndex={-1}
         aria-label="Husky Help Desk Copilot"
-        className={`${compactHeader ? "" : "apple-glass-sheet"} relative flex h-full w-full flex-col overflow-hidden select-text`}
+        className={`${compactHeader ? "margin-assistant" : "apple-glass-sheet"} relative flex h-full w-full flex-col overflow-hidden select-text`}
         style={{ background: "var(--pane-sidebar)", color: "var(--ink-primary)" }}
       >
-        {/* Aligned 52px Assistant Header with 44px Half-Body Husky Avatar */}
         <header
-          className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b px-3"
+          className="margin-assistant-heading flex h-[52px] shrink-0 items-center justify-between gap-2 border-b px-3"
           style={{ borderColor: "var(--divider)" }}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <HuskyAvatar
-              size="header"
-              mood={isComputing ? "working" : nodPulse ? "nod" : "calm"}
-            />
+            {compactHeader ? (
+              <Sparkle size={18} weight="regular" aria-hidden="true" fill={`url(#${tabPrefix}-sparkle)`}>
+                <defs>
+                  <linearGradient id={`${tabPrefix}-sparkle`} x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#4f88e8" />
+                    <stop offset="100%" stopColor="#d970bd" />
+                  </linearGradient>
+                </defs>
+              </Sparkle>
+            ) : (
+              <HuskyAvatar size="header" mood={isComputing ? "working" : nodPulse ? "nod" : "calm"} />
+            )}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-display truncate text-[13.5px] font-semibold leading-tight">
-                  Husky Assistant
+                <span className="margin-assistant-name font-display truncate text-[13.5px] font-semibold leading-tight">
+                  {compactHeader ? "AI Assistant" : "Husky Assistant"}
                 </span>
                 {!compactHeader && (
                   <button
@@ -296,6 +320,17 @@ export function CopilotPanel({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            {compactHeader && onHide && (
+              <button
+                type="button"
+                onClick={onHide}
+                aria-label="Hide AI Assistant"
+                title="Hide AI Assistant"
+                className="margin-assistant-hide"
+              >
+                <SidebarSimple size={18} weight="duotone" aria-hidden="true" />
+              </button>
+            )}
             {!compactHeader && (
               <button
                 type="button"
@@ -411,7 +446,7 @@ export function CopilotPanel({
         {/* States */}
         {copilot.phase === "idle" && (
           <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-            <HuskyAvatar size="lg" className="mb-3.5" />
+            {!compactHeader && <HuskyAvatar size="lg" className="mb-3.5" />}
             <p
               className="font-display m-0 text-[14.5px] font-semibold"
               style={{ color: "var(--ink-primary)" }}
@@ -426,7 +461,7 @@ export function CopilotPanel({
 
         {copilot.phase === "waiting_manual" && copilot.activeEmail && (
           <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-            <HuskyAvatar size="md" className="mb-3" />
+            {!compactHeader && <HuskyAvatar size="md" className="mb-3" />}
             <p className="font-display m-0 text-[14px] font-semibold" style={{ color: "var(--ink-primary)" }}>
               Auto-analyze is paused
             </p>
@@ -503,7 +538,7 @@ export function CopilotPanel({
             {!hasReadingPane && <TriageHeader record={copilot.record} />}
 
             {/* Segmented Mode Control */}
-            <div className="shrink-0 border-b px-3 py-2" style={{ borderColor: "var(--divider)" }}>
+            <div className="margin-tabs-wrap shrink-0 border-b px-3 py-2" style={{ borderColor: "var(--divider)" }}>
               <div
                 role="tablist"
                 aria-label="Copilot views"
@@ -517,6 +552,25 @@ export function CopilotPanel({
                       key={tab.id}
                       type="button"
                       role="tab"
+                      id={`${tabPrefix}-${tab.id}`}
+                      aria-controls={`${tabPrefix}-panel-${tab.id}`}
+                      tabIndex={selected ? 0 : -1}
+                      onKeyDown={(event) => {
+                        const index = tabs.findIndex((item) => item.id === tab.id);
+                        let next: number;
+                        switch (event.key) {
+                          case "ArrowLeft": next = (index - 1 + tabs.length) % tabs.length; break;
+                          case "ArrowRight": next = (index + 1) % tabs.length; break;
+                          case "Home": next = 0; break;
+                          case "End": next = tabs.length - 1; break;
+                          default: return;
+                        }
+                        event.preventDefault();
+                        const button = document.getElementById(`${tabPrefix}-${tabs[next].id}`);
+                        button?.focus();
+                        setActiveTab(tabs[next].id);
+                        setReviewOpen(false);
+                      }}
                       aria-selected={selected}
                       onClick={() => {
                         setActiveTab(tab.id);
@@ -530,7 +584,7 @@ export function CopilotPanel({
                         boxShadow: selected ? "var(--shadow-segmented-pill)" : "none",
                       }}
                     >
-                      {tab.icon}
+                      {!compactHeader && tab.icon}
                       <span className="truncate">{tab.label}</span>
                     </button>
                   );
@@ -542,6 +596,7 @@ export function CopilotPanel({
               <>
                 <div
                   key={copilot.record.email_key}
+                  role="tabpanel" id={`${tabPrefix}-panel-draft`} aria-labelledby={`${tabPrefix}-draft`}
                   className="hhd-scroll flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-2.5"
                 >
                   <DraftWorkspace
@@ -599,7 +654,7 @@ export function CopilotPanel({
             )}
 
             {activeTab === "ask" && (
-              <div className="min-h-0 flex-1">
+              <div role="tabpanel" id={`${tabPrefix}-panel-ask`} aria-labelledby={`${tabPrefix}-ask`} className="min-h-0 flex-1">
                 <FollowupTab
                   record={copilot.record}
                   effectiveOffice={effectiveOffice}
@@ -611,7 +666,7 @@ export function CopilotPanel({
             )}
 
             {activeTab === "context" && contextPanel && (
-              <div className="hhd-scroll min-h-0 flex-1 overflow-y-auto px-3.5 py-2.5">
+              <div role="tabpanel" id={`${tabPrefix}-panel-context`} aria-labelledby={`${tabPrefix}-context`} className="hhd-scroll min-h-0 flex-1 overflow-y-auto px-3.5 py-2.5">
                 {contextPanel}
                 {compactHeader && (
                   <button

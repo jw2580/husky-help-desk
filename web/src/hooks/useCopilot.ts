@@ -16,6 +16,7 @@ import {
 
 export interface UseCopilotOptions {
   hydratedRecord?: AnalyzeEmailResponse | null;
+  editedDrafts?: Map<string, string>;
   onRecordMutated?: (updated: EmailRecord) => void;
   /** Live text inside Outlook's Reply composer when open; verified automatically on Verify Draft. */
   liveComposerText?: string | null;
@@ -89,7 +90,7 @@ export function useCopilot(
   debounceMs = DEFAULT_DEBOUNCE_MS,
   options: UseCopilotOptions = {},
 ) {
-  const { hydratedRecord, onRecordMutated, liveComposerText } = options;
+  const { hydratedRecord, onRecordMutated, liveComposerText, editedDrafts } = options;
   const hydratedRef = useRef<AnalyzeEmailResponse | null | undefined>(hydratedRecord);
   const onMutatedRef = useRef<((updated: EmailRecord) => void) | undefined>(onRecordMutated);
   const liveComposerRef = useRef<string | null | undefined>(liveComposerText);
@@ -177,6 +178,14 @@ export function useCopilot(
     setLoadingNative(false);
   }, []);
 
+  const loadDraft = useCallback((next: EmailRecord) => {
+    const edited = editedDrafts?.get(next.fingerprint);
+    const text = edited ?? next.final_reply ?? formatEmailReply(next.reply);
+    draftTextRef.current = text;
+    setDraftTextState(text);
+    setDraftDirty(edited !== undefined);
+  }, [editedDrafts]);
+
   const runAnalysis = useCallback(
     async (
       email: ActiveEmail,
@@ -211,10 +220,8 @@ export function useCopilot(
         }
         setRecord(analyzed);
         if (!opts.preserveDraft) {
-          const initialDraft = analyzed.final_reply ?? formatEmailReply(analyzed.reply);
-          setDraftTextState(initialDraft);
-          draftTextRef.current = initialDraft;
-          setDraftDirty(false);
+          if (opts.forceRefresh) editedDrafts?.delete(analyzed.fingerprint);
+          loadDraft(analyzed);
           setPreSendResult(null);
           preSendResultRef.current = null;
           setPreSendStale(false);
@@ -242,7 +249,7 @@ export function useCopilot(
         return null;
       }
     },
-    [apiClient, showToast],
+    [apiClient, showToast, loadDraft, editedDrafts],
   );
 
   // Subscribe to mail page email changes + read initial email.
@@ -257,8 +264,14 @@ export function useCopilot(
       });
     };
 
-    void mailAdapter.readActiveEmail().then(applyEmail);
-    const unsub = mailAdapter.subscribeToEmailChange(applyEmail);
+    let changedSinceMount = false;
+    const unsub = mailAdapter.subscribeToEmailChange((next) => {
+      changedSinceMount = true;
+      applyEmail(next);
+    });
+    void mailAdapter.readActiveEmail().then((initial) => {
+      if (!changedSinceMount) applyEmail(initial);
+    });
     return () => {
       mounted = false;
       unsub();
@@ -287,9 +300,7 @@ export function useCopilot(
     const hydrated = hydratedRef.current;
     if (hydrated && emailClientKey(hydrated) === activeEmailKey) {
       setRecord(hydrated);
-      const initialDraft = hydrated.final_reply ?? formatEmailReply(hydrated.reply);
-      setDraftTextState(initialDraft);
-      draftTextRef.current = initialDraft;
+      loadDraft(hydrated);
       setPhase("ready");
       return () => {
         cancelPending();
@@ -310,36 +321,34 @@ export function useCopilot(
     return () => {
       cancelPending();
     };
-  }, [activeEmail, apiClient, cancelPending, debounceMs, runAnalysis]);
+  }, [activeEmail, apiClient, cancelPending, debounceMs, runAnalysis, loadDraft]);
 
   // Sync external mutations (e.g. parent E keyboard shortcut) without wiping a dirty draft.
   useEffect(() => {
     if (!hydratedRecord || !activeKey) return;
     if (emailClientKey(hydratedRecord) !== activeKey) return;
-    setRecord((prev) => {
-      if (!prev) {
-        const initialDraft = hydratedRecord.final_reply ?? formatEmailReply(hydratedRecord.reply);
-        setDraftTextState(initialDraft);
-        draftTextRef.current = initialDraft;
-        setPhase("ready");
-        return hydratedRecord;
-      }
-      if (
-        prev.review_status === hydratedRecord.review_status &&
-        prev.override_decision === hydratedRecord.override_decision &&
-        prev.override_office === hydratedRecord.override_office &&
-        prev.updated_at === hydratedRecord.updated_at &&
-        prev.sender_history_count === hydratedRecord.sender_history_count
-      ) {
-        return prev;
-      }
-      return {
-        ...prev,
-        ...hydratedRecord,
-        native_summary: prev.native_summary ?? hydratedRecord.native_summary,
-      };
+    if (!record || record.fingerprint !== hydratedRecord.fingerprint) {
+      loadDraft(hydratedRecord);
+      setPreSendResult(null);
+      preSendResultRef.current = null;
+      setPreSendStale(false);
+      setPhase("ready");
+      setRecord(hydratedRecord);
+      return;
+    }
+    if (
+      record.review_status === hydratedRecord.review_status &&
+      record.override_decision === hydratedRecord.override_decision &&
+      record.override_office === hydratedRecord.override_office &&
+      record.updated_at === hydratedRecord.updated_at &&
+      record.sender_history_count === hydratedRecord.sender_history_count
+    ) return;
+    setRecord({
+      ...record,
+      ...hydratedRecord,
+      native_summary: record.native_summary ?? hydratedRecord.native_summary,
     });
-  }, [hydratedRecord, activeKey]);
+  }, [hydratedRecord, activeKey, loadDraft]);
 
   useEffect(() => {
     return () => {
@@ -392,23 +401,28 @@ export function useCopilot(
   }, [dualLanguage, runAnalysis]);
 
   const setDraftText = useCallback((value: string) => {
+    if (record && activeKeyRef.current === emailClientKey(record)) {
+      editedDrafts?.set(record.fingerprint, value);
+    }
     draftTextRef.current = value;
     setDraftTextState(value);
     setDraftDirty(true);
     if (preSendResultRef.current !== null) {
       setPreSendStale(true);
     }
-  }, []);
+  }, [record, editedDrafts]);
 
   const resetDraft = useCallback(() => {
     if (!record) return;
-    draftTextRef.current = formatEmailReply(record.reply);
-    setDraftTextState(formatEmailReply(record.reply));
+    editedDrafts?.delete(record.fingerprint);
+    const text = formatEmailReply(record.reply);
+    draftTextRef.current = text;
+    setDraftTextState(text);
     setDraftDirty(false);
     if (preSendResultRef.current !== null) {
       setPreSendStale(true);
     }
-  }, [record]);
+  }, [record, editedDrafts]);
 
   const pullFromComposer = useCallback(async () => {
     const targetKey = activeKeyRef.current;
@@ -452,9 +466,7 @@ export function useCopilot(
     // If staff edited directly inside Outlook's open Reply composer, verify that live text.
     const liveComposer = liveComposerRef.current;
     if (liveComposer && liveComposer.trim() && liveComposer !== draftTextRef.current) {
-      draftTextRef.current = liveComposer;
-      setDraftTextState(liveComposer);
-      setDraftDirty(true);
+      setDraftText(liveComposer);
     }
     const submittedText = draftTextRef.current;
     if (!submittedText.trim()) {
@@ -513,7 +525,7 @@ export function useCopilot(
         setVerifying(false);
       }
     }
-  }, [apiClient, record, showToast]);
+  }, [apiClient, record, showToast, setDraftText]);
 
   const insertDraft = useCallback(async (): Promise<InsertResult> => {
     const text = formatInsertText(draftTextRef.current, record, dualLanguage);

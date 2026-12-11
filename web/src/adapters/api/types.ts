@@ -30,6 +30,8 @@ export interface CopilotApiClient {
   askFollowup(recordId: number, question: string, signal?: AbortSignal): Promise<FollowupResponse>;
   submitReview(recordId: number, req: ReviewUpdateRequest): Promise<EmailRecord>;
   listEmails(params?: ListEmailsParams, signal?: AbortSignal): Promise<EmailListResponse>;
+  recordSandboxReply?(recordId: number): EmailRecord | undefined;
+  setEmailUnread?(recordId: number, unread: boolean): void;
   getEmailDetail(recordId: number, signal?: AbortSignal): Promise<EmailDetailResponse>;
   analyzeBatch(emails: ActiveEmail[], signal?: AbortSignal): Promise<BatchAnalyzeResponse>;
   exportHistory(signal?: AbortSignal): Promise<HistoryExportItem[]>;

@@ -4,7 +4,6 @@ import type { FollowupMessage } from "../../hooks/useCopilot";
 import { safeExternalUrl } from "../../lib/utils";
 import type { AnalyzeEmailResponse, Office } from "../../types/domain";
 import { HuskyAvatar } from "../brand/HuskyMark";
-import { PolicyIndexGlyph } from "./AssistantIcons";
 
 interface FollowupTabProps {
   record: AnalyzeEmailResponse;
@@ -62,14 +61,8 @@ export function FollowupTab({ effectiveOffice, messages, asking, onSend }: Follo
     <div className="flex h-full min-h-0 flex-col">
       <div className="hhd-scroll flex-1 overflow-y-auto px-3.5 py-3.5">
         {messages.length === 0 ? (
-          <div className="flex flex-col items-center px-1 pt-4 pb-2 text-center">
-            <HuskyAvatar size="lg" mood={asking ? "working" : "calm"} className="mb-3" />
-            <p
-              className="font-display m-0 text-[15px] font-semibold"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              Ask about official UW policies
-            </p>
+          <div className="studio-questions flex flex-col items-center gap-1 px-2 py-3 text-center">
+            <HuskyAvatar size="lg" className="mb-2" />
             <p
               className="mt-1 mb-4 max-w-[260px] text-[12px] leading-relaxed"
               style={{ color: "var(--ink-muted)" }}
@@ -77,7 +70,7 @@ export function FollowupTab({ effectiveOffice, messages, asking, onSend }: Follo
               Answers cite official UW policy text using redacted email context only.
             </p>
 
-            <div className="flex w-full flex-col gap-2 text-left">
+            <div className="studio-suggestions flex w-full flex-col text-left">
               {suggestions.map((question) => (
                 <button
                   key={question}
@@ -88,15 +81,6 @@ export function FollowupTab({ effectiveOffice, messages, asking, onSend }: Follo
                   style={{ color: "var(--ink-primary)" }}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className="apple-icon-tile h-6 w-6 shrink-0"
-                      style={{
-                        background: "var(--accent-soft)",
-                        color: "var(--uw-purple)",
-                      }}
-                    >
-                      <PolicyIndexGlyph className="h-3.5 w-3.5" />
-                    </span>
                     <span className="leading-snug font-medium">{question}</span>
                   </span>
                   <CaretRight
@@ -137,7 +121,6 @@ export function FollowupTab({ effectiveOffice, messages, asking, onSend }: Follo
               }
               return (
                 <div key={msg.id} className="flex items-start gap-2">
-                  <HuskyAvatar size="xs" className="mt-1" />
                   <div
                     className="apple-card min-w-0 flex-1 rounded-[14px] rounded-tl-[4px] px-3.5 py-3 text-[13px] leading-[1.6] select-text"
                     style={{
@@ -197,7 +180,6 @@ export function FollowupTab({ effectiveOffice, messages, asking, onSend }: Follo
 
             {asking && (
               <div className="flex items-center gap-2.5 px-1">
-                <HuskyAvatar size="xs" mood="working" />
                 <div
                   className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px]"
                   style={{
@@ -238,6 +220,7 @@ export function FollowupTab({ effectiveOffice, messages, asking, onSend }: Follo
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            aria-label="Policy question"
             placeholder="Ask about UW policy for this email..."
             disabled={asking}
             className="min-w-0 flex-1 border-0 bg-transparent text-[12.5px] outline-none"

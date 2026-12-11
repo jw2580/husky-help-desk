@@ -2,7 +2,6 @@
 
 ID: SPEC-005
 Status: Implemented
-Branch: feature/email-formatting (based on testing-spec)
 
 ## Scope
 
@@ -29,7 +28,10 @@ Ask Policy answers are staff conversations, not emails, and keep their current f
   retain line breaks. With a native-language summary, the closing stays at the end.
 - AC-FMT-04: Pre-Send Check excludes only the exact standard greeting and closing at
   the boundaries. Unsupported body claims and altered signature text are still checked.
-- AC-FMT-05: Existing staff-edited final replies and active edits are not reformatted.
+- AC-FMT-05: Preserve saved staff-edited final replies and active edits verbatim. In
+  the console, edit a generated draft, visit another email or the policy catalog
+  and reopen the original email. Inserting its restored draft preserves the
+  staff's line breaks and does not add a second greeting or closing. [Draft session rules](04-m3-web-console-spec.md#4-acceptance-criteria)
 
 ## Verification
 
@@ -37,7 +39,5 @@ Python workflow and formatter tests cover all decisions, history, idempotence, a
 Pre-Send Check. Frontend tests cover Demo, restored drafts, insertion, and bilingual
 formatting. Run the full Python and frontend suites, web build, and extension build.
 
-Verified: 146 Python tests and 59 frontend tests passed. Web and Chrome extension
-builds passed. Demo UI preview and simulated Outlook insertion were checked.
-Real Outlook sending and a new live-model batch were not run; no model prompts
-or policy selection behavior changed.
+Exercise the console round trip in `web/src/components/console/DraftResume.test.tsx`
+alongside the formatter, Copilot controller and Outlook adapter tests.

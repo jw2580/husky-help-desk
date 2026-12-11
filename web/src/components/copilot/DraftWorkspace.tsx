@@ -160,10 +160,11 @@ export function DraftWorkspace({
     (policyLinks.length > 0 || record.left_out.length > 0 || detailItems.length > 0);
 
   return (
-    <div className="flex grow shrink-0 flex-col">
+    <div className="margin-draft flex grow shrink-0 flex-col">
       {/* Single Editorial Paper Card (no nested perimeter rings) */}
       <div
-        className="apple-card relative flex grow shrink-0 flex-col overflow-hidden transition-shadow duration-150"
+        className="margin-draft-sheet apple-card relative flex grow shrink-0 flex-col overflow-hidden transition-shadow duration-150"
+        data-checking={isIntelligenceActive || undefined}
         style={{
           boxShadow: isIntelligenceActive
             ? "0 0 0 1.5px var(--uw-purple), var(--shadow-card)"
@@ -172,7 +173,7 @@ export function DraftWorkspace({
       >
         {/* Card Header Bar */}
         <div
-          className="flex items-center justify-between gap-2 border-b px-3.5 py-2"
+          className="margin-draft-heading flex items-center justify-between gap-2 border-b px-3.5 py-2"
           style={{ borderColor: "var(--border-hairline)" }}
         >
           <div className="flex min-w-0 items-center gap-2">
@@ -571,7 +572,7 @@ export function DraftWorkspace({
             </p>
           </div>
         ) : (
-          <div className="flex-1 px-3.5 py-3">
+          <div className="studio-draft-editor flex-1 px-3.5 py-3">
             {preSendStale && preSendResult && (
               <div className="mb-1.5 flex items-center justify-between text-[11.5px]">
                 <span style={{ color: "var(--human-ink)" }}>Edited since check</span>
@@ -652,7 +653,7 @@ export function DraftWorkspace({
         {/* Disclosure Footer — Truthful Policy Sources Only */}
         {hasFooterItems && (
           <div
-            className="border-t px-3.5 py-2.5"
+            className="margin-draft-references border-t px-3.5 py-2.5"
             style={{
               borderColor: "var(--border-hairline)",
               background: "var(--bg-subtle-solid)",

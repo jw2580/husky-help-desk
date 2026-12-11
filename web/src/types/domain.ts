@@ -74,6 +74,9 @@ export interface EmailIntake {
 
 export interface EmailRecord extends ActiveEmail {
   id: number;
+  unread?: boolean;
+  /** A sandbox send timestamp, null for a known unsent demo email, absent for other clients. */
+  reply_recorded_at?: string | null;
   email_key: string;
   fingerprint: string;
   policy_version: number;

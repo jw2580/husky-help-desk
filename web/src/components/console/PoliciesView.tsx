@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  ArrowSquareOut,
   ArrowsClockwise,
+  CaretLeft,
+  FunnelSimple,
+  Files,
   PencilSimpleLine,
   Plus,
   WarningOctagon,
@@ -10,16 +12,18 @@ import {
 import type { CopilotApiClient } from "../../adapters/api/types";
 import { isAbortError, safeExternalUrl } from "../../lib/utils";
 import { OFFICE_LABELS, type Office, type PolicyRecord } from "../../types/domain";
-import { HuskyScenePolicies } from "../brand/HuskyIllustrations";
-import { OfficeGlyph, PolicyIndexGlyph } from "../copilot/AssistantIcons";
+import { OfficeGlyph } from "../copilot/AssistantIcons";
+import { PolicySource } from "./PolicySource";
+import "./policy-library.css";
 
 interface PoliciesViewProps {
   apiClient: CopilotApiClient;
   searchQuery?: string;
+  workspaceSearch?: ReactNode;
+  overviewRequest?: number;
 }
 
 const OFFICES = Object.keys(OFFICE_LABELS) as Office[];
-type MobilePane = "list" | "reader";
 
 const EMPTY_FORM: PolicyRecord = {
   id: "",
@@ -32,13 +36,19 @@ const EMPTY_FORM: PolicyRecord = {
 export function PoliciesView({
   apiClient,
   searchQuery = "",
+  workspaceSearch,
+  overviewRequest = 0,
 }: PoliciesViewProps) {
   const [policies, setPolicies] = useState<PolicyRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [officeFilter, setOfficeFilter] = useState<Office | "all">("all");
-  const [mobilePane, setMobilePane] = useState<MobilePane>("reader");
-
+  const panelRef = useRef<HTMLDivElement>(null);
+  const galleryScroll = useRef(0);
+  const origin = useRef<string | null>(null);
+  const returnFocus = useRef(false);
+  const previousSearch = useRef(searchQuery);
+  const previousOverviewRequest = useRef(overviewRequest);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<"read" | "create" | "edit">("read");
   const [form, setForm] = useState<PolicyRecord>(EMPTY_FORM);
@@ -57,7 +67,7 @@ export function PoliciesView({
         setSelectedId((prev) => {
           const target = preferId !== undefined ? preferId : prev;
           if (target && list.some((p) => p.id === target)) return target;
-          return list[0]?.id ?? null;
+          return null;
         });
       } catch (err) {
         if (isAbortError(err)) return;
@@ -75,12 +85,6 @@ export function PoliciesView({
     return () => controller.abort();
   }, [loadPolicies]);
 
-  const countsByOffice = useMemo(() => {
-    const map: Record<string, number> = { all: policies.length };
-    for (const p of policies) map[p.office] = (map[p.office] ?? 0) + 1;
-    return map;
-  }, [policies]);
-
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return policies.filter((p) => {
@@ -95,12 +99,61 @@ export function PoliciesView({
     });
   }, [policies, searchQuery, officeFilter]);
 
-  const activePolicy = useMemo(
-    () => filtered.find((p) => p.id === selectedId) ?? filtered[0] ?? null,
-    [filtered, selectedId],
-  );
+  const activePolicy = policies.find((policy) => policy.id === selectedId);
+  const inGallery = !activePolicy && mode === "read";
+
+  const showGallery = () => {
+    setMode("read");
+    setSelectedId(null);
+    setNotice(null);
+    setFormError(null);
+  };
+
+  useEffect(() => {
+    const searchChanged = searchQuery !== previousSearch.current;
+    const overviewChanged = overviewRequest !== previousOverviewRequest.current;
+    previousSearch.current = searchQuery;
+    previousOverviewRequest.current = overviewRequest;
+    if (overviewChanged || (searchChanged && mode === "read")) {
+      returnFocus.current = false;
+      galleryScroll.current = 0;
+      showGallery();
+      panelRef.current?.querySelector(".library-scroll")?.scrollTo?.(0, 0);
+    }
+  }, [searchQuery, overviewRequest, mode]);
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (inGallery) {
+      const scroller = panel?.querySelector(".library-scroll");
+      if (scroller) scroller.scrollTop = galleryScroll.current;
+      if (returnFocus.current) {
+        const cards = panel?.querySelectorAll<HTMLButtonElement>("[data-policy-id]");
+        const trigger = Array.from(cards ?? []).find((card) => card.dataset.policyId === origin.current);
+        (trigger ?? panel?.querySelector<HTMLButtonElement>(".library-new"))?.focus({ preventScroll: true });
+        returnFocus.current = false;
+      }
+      return;
+    }
+    const scroller = panel?.querySelector(".library-scroll");
+    if (scroller) scroller.scrollTop = 0;
+    if (mode === "read") panel?.querySelector<HTMLElement>("article h2")?.focus({ preventScroll: true });
+    else panel?.querySelector<HTMLInputElement>("form input:not(:disabled)")?.focus({ preventScroll: true });
+  }, [inGallery, selectedId, mode]);
+
+  const rememberGallery = (id: string | null) => {
+    origin.current = id;
+    galleryScroll.current = panelRef.current?.querySelector(".library-scroll")?.scrollTop ?? 0;
+    setNotice(null);
+  };
+
+  const backToGallery = () => {
+    returnFocus.current = true;
+    showGallery();
+  };
 
   const startCreate = () => {
+    rememberGallery(null);
     setForm({
       ...EMPTY_FORM,
       office: officeFilter === "all" ? "registrar" : officeFilter,
@@ -108,7 +161,6 @@ export function PoliciesView({
     setFormError(null);
     setNotice(null);
     setMode("create");
-    setMobilePane("reader");
   };
 
   const startEdit = (policy: PolicyRecord) => {
@@ -116,7 +168,6 @@ export function PoliciesView({
     setFormError(null);
     setNotice(null);
     setMode("edit");
-    setMobilePane("reader");
   };
 
   const handleSave = async (e: FormEvent) => {
@@ -152,8 +203,8 @@ export function PoliciesView({
         });
         setNotice(`Updated policy “${saved.title}”.`);
       }
-      setMode("read");
       await loadPolicies(undefined, saved.id);
+      setMode("read");
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Unable to save policy.");
     } finally {
@@ -164,282 +215,76 @@ export function PoliciesView({
   const safeActiveHref = activePolicy ? safeExternalUrl(activePolicy.url) : null;
 
   return (
-    <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-      {error && (
-        <div role="alert" className="flex items-center gap-2 border-b border-[var(--refused-border)] bg-[var(--refused-bg)] px-4 py-2 text-[13px] text-[var(--refused-ink)]">
-          <WarningOctagon weight="duotone" className="h-4 w-4 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">Couldn’t load policies. {error}</span>
-          <button type="button" onClick={() => void loadPolicies()} className="apple-btn-secondary inline-flex items-center gap-1 rounded-md px-3 py-1">
-            <ArrowsClockwise className="h-3.5 w-3.5" />
-            Retry
+    <div className="proof-library" ref={panelRef}>
+      <header className="library-toolbar">
+        <div className="library-location">
+          {inGallery ? (
+            <h1>Policies</h1>
+          ) : (
+            <button className="library-back" type="button" onClick={backToGallery} disabled={saving}>
+              <CaretLeft size={15} aria-hidden="true" /> Back to policies
+            </button>
+          )}
+        </div>
+        {workspaceSearch}
+        {inGallery && (
+          <button type="button" onClick={startCreate} className="library-new" disabled={loading}>
+            <Plus size={15} aria-hidden="true" /> New Policy
           </button>
+        )}
+      </header>
+      {error && (
+        <div role="alert" className="library-error">
+          <WarningOctagon size={16} aria-hidden="true" />
+          <span>Couldn’t load policies. {error}</span>
+          <button type="button" onClick={() => void loadPolicies()}><ArrowsClockwise size={14} /> Retry</button>
         </div>
       )}
-      {/* Narrow-viewport switcher (< 1024px) */}
-      <div
-        role="group"
-        aria-label="Policy catalog pane switcher"
-        className="flex shrink-0 items-center border-b px-2.5 py-1.5 lg:hidden"
-        style={{ background: "var(--pane-sidebar)", borderColor: "var(--divider)" }}
-      >
-        <div className="apple-recessed-well inline-flex w-full rounded-[8px] p-[2px]">
-          <button
-            type="button"
-            aria-pressed={mobilePane === "list"}
-            onClick={() => setMobilePane("list")}
-            className="flex-1 cursor-pointer rounded-[6px] px-3 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              background: mobilePane === "list" ? "var(--bg-selected)" : undefined,
-              color: mobilePane === "list" ? "var(--uw-purple)" : "var(--ink-secondary)",
-              fontWeight: mobilePane === "list" ? 600 : 500,
-              boxShadow: mobilePane === "list" ? "var(--shadow-segmented-pill)" : "none",
-            }}
-          >
-            Policy List ({filtered.length})
-          </button>
-          <button
-            type="button"
-            aria-pressed={mobilePane === "reader"}
-            onClick={() => setMobilePane("reader")}
-            className="flex-1 cursor-pointer rounded-[6px] px-3 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              background: mobilePane === "reader" ? "var(--bg-selected)" : undefined,
-              color: mobilePane === "reader" ? "var(--uw-purple)" : "var(--ink-secondary)",
-              fontWeight: mobilePane === "reader" ? 600 : 500,
-              boxShadow: mobilePane === "reader" ? "var(--shadow-segmented-pill)" : "none",
-            }}
-          >
-            Policy Reader
-          </button>
-        </div>
-      </div>
-
-      {/* Connected 3-Column Policies Workbench */}
-      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-        {/* Column 1: Desktop Office Filter Rail */}
-        <nav
-          aria-label="Policy offices"
-          className="hhd-scroll hidden w-[204px] shrink-0 flex-col gap-0.5 overflow-y-auto px-2.5 py-3.5 xl:flex"
-          style={{ background: "var(--pane-sidebar)" }}
-        >
-          <div
-            className="mb-1.5 px-2.5 text-[10.5px] font-semibold tracking-wider uppercase"
-            style={{ color: "var(--ink-muted)" }}
-          >
-            UW Offices
-          </div>
-          <button
-            type="button"
-            onClick={() => setOfficeFilter("all")}
-            className="flex h-8.5 w-full cursor-pointer items-center justify-between rounded-[8px] px-2.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
-            style={{
-              background: officeFilter === "all" ? "var(--bg-selected)" : undefined,
-              color: officeFilter === "all" ? "var(--uw-purple)" : "var(--ink-secondary)",
-              fontWeight: officeFilter === "all" ? 600 : 500,
-              boxShadow: officeFilter === "all" ? "var(--shadow-selected-row)" : "none",
-            }}
-          >
-            <span className="inline-flex items-center gap-2">
-              <PolicyIndexGlyph className="h-4 w-4" />
-              All policies
-            </span>
-            <span
-              className="font-mono-meta text-[11px]"
-              style={{ color: officeFilter === "all" ? "var(--uw-purple)" : "var(--ink-muted)" }}
-            >
-              {countsByOffice.all ?? 0}
-            </span>
-          </button>
-
-          {OFFICES.map((office) => {
-            const count = countsByOffice[office] ?? 0;
-            const active = officeFilter === office;
-            return (
-              <button
-                key={office}
-                type="button"
-                onClick={() => setOfficeFilter(office)}
-                className="flex h-8.5 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
-                style={{
-                  background: active ? "var(--bg-selected)" : undefined,
-                  color: active ? "var(--uw-purple)" : "var(--ink-secondary)",
-                  fontWeight: active ? 600 : 400,
-                  boxShadow: active ? "var(--shadow-selected-row)" : "none",
-                }}
-              >
-                <span className="inline-flex min-w-0 items-center gap-2">
-                  <OfficeGlyph office={office} className="h-4 w-4" />
-                  <span className="truncate">{OFFICE_LABELS[office]}</span>
-                </span>
-                <span
-                  className="font-mono-meta shrink-0 text-[11px]"
-                  style={{ color: active ? "var(--uw-purple)" : "var(--ink-muted)" }}
+      {inGallery ? (
+        <section aria-label="Policy list" className="library-scroll hhd-scroll">
+          <div className="library-gallery-inner">
+            <div className="library-options">
+              <label className="library-filter">
+                <FunnelSimple size={15} aria-hidden="true" />
+                <select
+                  aria-label="Filter policies by office" value={officeFilter}
+                  onChange={(event) => setOfficeFilter(event.target.value as Office | "all")}
                 >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="hidden w-[1px] shrink-0 xl:block" style={{ background: "var(--divider)" }} />
-
-        {/* Column 2: Policy List */}
-        <section
-          aria-label="Policy list"
-          className={`${
-            mobilePane === "list" ? "flex w-full" : "hidden"
-          } lg:flex lg:w-[278px] xl:w-[292px] shrink-0 flex-col overflow-hidden`}
-          style={{ background: "var(--pane-sidebar)" }}
-        >
-          {/* Compact Office Filter Bar (< xl when rail is hidden) */}
-          <div
-            className="flex h-[52px] items-center justify-between gap-2 border-b px-3 xl:hidden"
-            style={{ borderColor: "var(--divider)" }}
-          >
-            <select
-              aria-label="Filter policies by office"
-              value={officeFilter}
-              onChange={(e) => setOfficeFilter(e.target.value as Office | "all")}
-              className="w-full cursor-pointer rounded-md border-0 bg-transparent py-1 text-[12.5px] font-semibold outline-none"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              <option value="all">All UW offices ({countsByOffice.all ?? 0})</option>
-              {OFFICES.map((office) => (
-                <option key={office} value={office}>
-                  {OFFICE_LABELS[office]} ({countsByOffice[office] ?? 0})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="hhd-scroll flex flex-1 flex-col gap-1.5 overflow-y-auto p-2.5">
-            {error ? null : loading ? (
-              <div className="flex flex-col gap-2">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <div key={n} className="hhd-skeleton h-14 rounded-[10px]" />
-                ))}
+                  <option value="all">All offices</option>
+                  {OFFICES.map((office) => <option key={office} value={office}>{OFFICE_LABELS[office]}</option>)}
+                </select>
+              </label>
+              {!loading && !error && <span className="library-count">{filtered.length} {filtered.length === 1 ? "policy" : "policies"}</span>}
+            </div>
+            {loading ? (
+              <div className="library-grid" aria-label="Loading policies" role="status">
+                {[1, 2, 3].map((n) => <div key={n} className="hhd-skeleton library-placeholder" />)}
               </div>
-            ) : filtered.length === 0 ? (
-              <div className="p-6 text-center text-[12.5px] lg:hidden">
-                <p className="m-0 font-medium" style={{ color: "var(--ink-primary)" }}>
-                  {policies.length === 0 ? "No policies yet" : "No policies match this filter"}
-                </p>
-                <p className="mt-1 mb-3 text-[12px]" style={{ color: "var(--ink-muted)" }}>
-                  {policies.length === 0
-                    ? "Choose New Policy in the reader to add a source."
-                    : "Clear the office or search filter to view all sources."}
-                </p>
-                {officeFilter !== "all" && (
-                  <button
-                    type="button"
-                    onClick={() => setOfficeFilter("all")}
-                    className="apple-btn-secondary inline-flex h-7.5 cursor-pointer items-center rounded-[8px] px-3 text-[11.5px] font-medium"
-                  >
-                    Show all offices
-                  </button>
-                )}
+            ) : error ? null : filtered.length === 0 ? (
+              <div className="library-empty">
+                <Files size={28} aria-hidden="true" />
+                <p>{policies.length ? "No matching policies" : "No policies yet"}</p>
+                <span>{policies.length ? "Try a different office or search term." : "Add the first official policy to this library."}</span>
+                {officeFilter !== "all" && <button type="button" onClick={() => setOfficeFilter("all")}>Show all offices</button>}
               </div>
             ) : (
-              filtered.map((policy) => {
-                const selected = activePolicy?.id === policy.id && mode !== "create";
-                return (
-                  <button
-                    key={policy.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(policy.id);
-                      setMode("read");
-                      setNotice(null);
-                      setMobilePane("reader");
-                    }}
-                    className="relative flex w-full cursor-pointer flex-col gap-1 rounded-[10px] border p-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                    style={{
-                      background: selected ? "var(--row-selected-bg)" : "var(--bg-control)",
-                      borderColor: selected ? "var(--accent-border)" : "var(--border-hairline)",
-                    }}
-                  >
-                    {selected && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full"
-                        style={{ background: "var(--uw-purple)" }}
-                      />
-                    )}
-                    <div
-                      className="truncate text-[13px] font-semibold"
-                      style={{ color: "var(--ink-primary)" }}
-                    >
-                      {policy.title}
-                    </div>
-                    <div
-                      className="flex items-center justify-between gap-2 text-[11.5px]"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      <span className="inline-flex min-w-0 items-center gap-1">
-                        <OfficeGlyph office={policy.office} className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{OFFICE_LABELS[policy.office]}</span>
-                      </span>
-                    </div>
+              <div className="library-grid">
+                {filtered.map((policy) => (
+                  <button key={policy.id} type="button" data-policy-id={policy.id} data-office={policy.office}
+                    className="library-entry" aria-label={policy.title}
+                    onClick={() => { rememberGallery(policy.id); setSelectedId(policy.id); }}>
+                    <span className="library-card-office"><OfficeGlyph office={policy.office} />{OFFICE_LABELS[policy.office]}</span>
+                    <span className="library-card-title">{policy.title}</span>
+                    <span className="library-leaf"><span className="library-card-excerpt">{policy.text}</span></span>
                   </button>
-                );
-              })
+                ))}
+              </div>
             )}
           </div>
         </section>
-
-        <div className="hidden w-[1px] shrink-0 lg:block" style={{ background: "var(--divider)" }} />
-
-        {/* Column 3: Paper Policy Reader & Editor */}
-        <section
-          aria-label="Policy details"
-          className={`${
-            mobilePane === "reader" ? "flex" : "hidden"
-          } lg:flex min-w-0 flex-1 flex-col overflow-hidden`}
-          style={{ background: "var(--pane-paper)" }}
-        >
-          <div
-            className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b px-5 py-2 sm:px-7"
-            style={{ borderColor: "var(--divider)" }}
-          >
-            <div className="flex items-center gap-2.5">
-              <span
-                className="apple-icon-tile h-7 w-7"
-                style={{ background: "var(--accent-soft)", color: "var(--uw-purple)" }}
-              >
-                <PolicyIndexGlyph className="h-4 w-4" />
-              </span>
-              <div className="flex items-baseline gap-2.5">
-                <h1 className="font-display m-0 text-[15.5px] font-bold" style={{ color: "var(--ink-primary)" }}>
-                  Policy Catalog
-                </h1>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {activePolicy && mode === "read" && (
-                <button
-                  type="button"
-                  onClick={() => startEdit(activePolicy)}
-                  className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-medium"
-                >
-                  <PencilSimpleLine weight="duotone" className="h-4 w-4" />
-                  Edit
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={startCreate}
-                className="apple-btn-primary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-3.5 text-[12px] font-semibold"
-              >
-                <Plus weight="bold" className="h-3.5 w-3.5" />
-                New Policy
-              </button>
-            </div>
-          </div>
-
-          <div className="hhd-scroll relative flex-1 overflow-y-auto">
-            <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5 px-5 py-6 sm:px-9 sm:py-8">
+      ) : (
+        <section aria-label="Policy details" className="library-scroll hhd-scroll">
+          <div className="library-reader-inner">
               {notice && (
                 <div
                   className="flex items-center justify-between rounded-[10px] px-3.5 py-2 text-[12.5px] font-medium"
@@ -465,7 +310,7 @@ export function PoliciesView({
                 <form
                   onSubmit={(e) => void handleSave(e)}
                   aria-label={mode === "create" ? "Create policy" : "Edit policy"}
-                  className="apple-card flex flex-col gap-4 p-5"
+                  className="library-form flex flex-col gap-4"
                 >
                   <div className="flex items-center justify-between">
                     <h2
@@ -476,7 +321,8 @@ export function PoliciesView({
                     </h2>
                     <button
                       type="button"
-                      onClick={() => setMode("read")}
+                      onClick={() => mode === "create" ? backToGallery() : setMode("read")}
+                      disabled={saving}
                       aria-label="Close policy editor"
                       className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-hover)]"
                       style={{ color: "var(--ink-muted)" }}
@@ -566,53 +412,21 @@ export function PoliciesView({
                   </div>
                 </form>
               ) : activePolicy ? (
-                <article className="flex min-w-0 flex-col gap-5 select-text">
-                  <header className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle-solid)] px-4 py-3 sm:gap-5 sm:px-6 sm:py-4">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--ink-secondary)]">
-                        <OfficeGlyph office={activePolicy.office} className="h-4 w-4 shrink-0" />
-                        {OFFICE_LABELS[activePolicy.office]}
-                      </div>
-                      <h2 className="font-display my-2 break-words text-[20px] leading-tight font-semibold text-[var(--ink-primary)] sm:text-[24px]">
-                        {activePolicy.title}
-                      </h2>
-                      {safeActiveHref && (
-                        <a href={safeActiveHref} target="_blank" rel="noopener noreferrer"
-                          className="inline-flex max-w-full items-center gap-1.5 text-[12.5px] font-medium text-[var(--outlook-brand)] hover:underline">
-                          Open official source <ArrowSquareOut weight="duotone" className="h-4 w-4 shrink-0" />
-                        </a>
-                      )}
-                    </div>
-                    <HuskyScenePolicies className="h-auto w-[22%] max-w-[132px] shrink-0" />
-                  </header>
-
-                  <div className="text-[15px] leading-[1.75] tracking-[-0.008em] whitespace-pre-wrap text-[var(--ink-primary)]">
-                    {activePolicy.text}
+                <article key={activePolicy.id} className="library-article" data-office={activePolicy.office}>
+                  <div className="library-article-byline">
+                    <span><OfficeGlyph office={activePolicy.office} className="h-4 w-4" />{OFFICE_LABELS[activePolicy.office]}</span>
+                    <button type="button" className="library-edit" onClick={() => startEdit(activePolicy)}>
+                      <PencilSimpleLine size={15} aria-hidden="true" /> Edit
+                    </button>
                   </div>
+                  <h2 tabIndex={-1}>{activePolicy.title}</h2>
+                  <div className="library-policy-text">{activePolicy.text}</div>
+                  {safeActiveHref && <PolicySource key={safeActiveHref} href={safeActiveHref} />}
                 </article>
-              ) : loading ? (
-                <div className="flex flex-col gap-4">
-                  <div className="hhd-skeleton h-6 w-40 rounded-[8px]" />
-                  <div className="hhd-skeleton h-8 w-3/4 rounded-[8px]" />
-                  <div className="hhd-skeleton h-40 w-full rounded-[12px]" />
-                </div>
-              ) : error ? null : (
-                <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <HuskyScenePolicies className="mb-3 h-32 w-auto" />
-                  <p className="font-display m-0 text-[15px] font-semibold" style={{ color: "var(--ink-primary)" }}>
-                    {policies.length === 0 ? "No policies yet" : "No policies match this filter"}
-                  </p>
-                  <p className="mt-1 mb-0 max-w-xs text-[12.5px]" style={{ color: "var(--ink-muted)" }}>
-                    {policies.length === 0
-                      ? "Choose New Policy to add a source to the catalog."
-                      : "Change the office or search term to see other policies."}
-                  </p>
-                </div>
-              )}
-            </div>
+              ) : null}
           </div>
         </section>
-      </div>
+      )}
     </div>
   );
 }

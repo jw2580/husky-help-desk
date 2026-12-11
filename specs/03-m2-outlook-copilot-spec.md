@@ -13,7 +13,7 @@
 - **Problem**: M1 (`SPEC-002`) exposes a verified, privacy-preserving FastAPI backend, but front-line UW staff live inside **Outlook Web** (`outlook.office.com`) and cannot run HTTP requests or leave their inbox to triage every student email.
 - **In Scope**:
   1. **Single `web/` frontend workspace (`React 19 + Vite + TypeScript + Tailwind v4 + motion`)** with dual-entry build:
-     - `npm run dev` — Interactive **Mock Outlook Web Inbox** (seeded directly from all 10 entries in `data/testing.json` plus a featured cross-office F-1 drop case, with search, `J`/`K` navigation, and a `Simulate email` modal) paired live beside the ~400px **Copilot** side panel at `http://localhost:5173` (supports `?demo=1` / `?mode=demo|live`).
+     - `npm run dev` opens the staff web console at `http://localhost:5173`. Its simulated mailbox shares the Copilot with the extension. See the [console spec](04-m3-web-console-spec.md) for its inbox, message reader, draft session and Demo/Live modes.
      - `npm run build:ext` — Ready-to-load **Chrome Manifest V3 Side Panel extension** (`web/dist-ext/`).
   2. **`MailPageAdapter` seam (`src/adapters/mail/`)** isolating DOM access behind two concrete adapters:
      - `OutlookWebAdapter` (`outlook.office.com` / `outlook.live.com` read + draft insertion + MutationObserver email switching).
@@ -146,7 +146,7 @@ export interface CopilotApiClient {
 - Editing the draft marks `draftDirty = true` and marks any prior `preSendResult` as `stale` so staff never confuse an old green badge with newly typed text (anti-rubber-stamping guardrail).
 - For an unedited English draft, toggling `EN + Native` reuses the active record’s native summary or requests it with `include_native_summary: true`. AC-M2-14 covers edits to the English draft.
 - Clicking **Insert into Outlook**:
-  - Builds plain text (English draft alone in `EN` mode; English draft + labeled binding disclaimer + native summary in `EN + Native` mode).
+  - Builds plain text from the current English draft. In bilingual mode the English-authority notice and native summary precede the standard closing. [Email formatting](05-email-formatting.md)
   - Calls `mailAdapter.insertReplyDraft(text)`; if `method === "failed"`, copies via `navigator.clipboard.writeText` and shows honest toast feedback.
   - **Refused state safety**: when `decision === "refused"`, displays refusal rationale clearly and requires explicit click before inserting refusal text (never silently overwrites composer).
 

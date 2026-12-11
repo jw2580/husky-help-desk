@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "@phosphor-icons/react";
+import "./history-sheet.css";
 import type { CopilotApiClient } from "../../adapters/api/types";
 import type { HistoryGroupBy, HistorySummary } from "../../types/domain";
 
@@ -47,7 +48,7 @@ function HistoryCounts({ apiClient, groupBy, onRetry }: {
       {report.total === 0 ? (
         <p className="my-4 text-[13px] text-[var(--ink-secondary)]">No batch emails to summarize yet.</p>
       ) : (
-        <div className="hhd-scroll max-h-[45dvh] overflow-y-auto rounded-lg border border-[var(--divider)]">
+        <div className="studio-history-table hhd-scroll max-h-[45dvh] overflow-y-auto">
           <table aria-label="History counts" className="w-full border-collapse text-left text-[13px]">
             <thead className="sticky top-0 bg-[var(--bg-subtle-solid)] text-[12px] text-[var(--ink-secondary)]">
               <tr>
@@ -59,14 +60,21 @@ function HistoryCounts({ apiClient, groupBy, onRetry }: {
               {report.buckets.map(({ label, count }) => (
                 <tr key={label} className="border-t border-[var(--divider)]">
                   <th scope="row" className="px-3 py-2 font-normal">{label}</th>
-                  <td className="px-3 py-2 text-right tabular-nums">{count}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    <span className="studio-count">
+                      <span className="studio-count-track" aria-hidden="true">
+                        <span style={{ width: `${Math.min(100, 100 * count / report.total)}%` }} />
+                      </span>
+                      {count}
+                    </span>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <p className="mt-3 mb-0 flex justify-between text-[13px] font-semibold">
+      <p className="studio-history-total m-0 flex justify-between text-[13px] font-semibold">
         Total emails <span className="tabular-nums">{report.total}</span>
       </p>
       {groupBy === "policy" && report.buckets.reduce((sum, bucket) => sum + bucket.count, 0) > report.total && (
@@ -82,7 +90,7 @@ export function HistorySummaryDialog({ apiClient, onClose }: { apiClient: Copilo
   const selector = useRef<HTMLSelectElement>(null);
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/22 p-4 backdrop-blur-[4px]"
+      className="studio-history-overlay fixed inset-0 z-50 flex items-center justify-center p-4"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       <section
@@ -90,7 +98,7 @@ export function HistorySummaryDialog({ apiClient, onClose }: { apiClient: Copilo
         aria-modal="true"
         aria-labelledby="history-summary-title"
         aria-describedby="history-summary-source"
-        className="apple-glass-popover hhd-scroll max-h-full w-full max-w-md overflow-auto rounded-[18px] p-5 text-[var(--ink-primary)]"
+        className="studio-history hhd-scroll max-h-full w-full max-w-md overflow-auto"
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key === "Escape") {
@@ -118,7 +126,7 @@ export function HistorySummaryDialog({ apiClient, onClose }: { apiClient: Copilo
               {apiClient.mode === "demo" ? "Demo sample emails" : "Local CLI batches · data/history.json"}
             </p>
           </div>
-          <button type="button" aria-label="Close history summary" onClick={onClose} className="apple-btn-secondary flex h-8 w-8 items-center justify-center rounded-lg">
+          <button type="button" aria-label="Close history summary" onClick={onClose} className="studio-history-close flex items-center justify-center">
             <X className="h-4 w-4" />
           </button>
         </header>

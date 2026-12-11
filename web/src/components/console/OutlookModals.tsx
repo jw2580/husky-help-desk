@@ -85,17 +85,12 @@ export function BatchImportModal({ open, onClose, onImport }: BatchImportModalPr
         className="apple-glass-popover w-full max-w-lg rounded-[18px] p-5"
       >
         <div className="mb-4 flex items-start justify-between">
-          <div>
-            <h2
-              className="font-display m-0 text-[16px] font-semibold"
-              style={{ color: "var(--ink-primary)" }}
-            >
-              Batch JSON Import
-            </h2>
-            <p className="mt-0.5 mb-0 text-[12px]" style={{ color: "var(--ink-muted)" }}>
-              Pre-triage a JSON array of incoming student emails.
-            </p>
-          </div>
+          <h2
+            className="font-display m-0 text-[16px] font-semibold"
+            style={{ color: "var(--ink-primary)" }}
+          >
+            Batch JSON Import
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -129,7 +124,7 @@ export function BatchImportModal({ open, onClose, onImport }: BatchImportModalPr
             className="cursor-pointer rounded-full px-3 py-1 text-[12px] font-medium transition-opacity hover:opacity-85"
             style={{ background: "var(--accent-soft)", color: "var(--outlook-brand)" }}
           >
-            Load sample testing.json
+            Load sample
           </button>
         </div>
 
@@ -200,7 +195,7 @@ export function SimulateEmailModal({ open, onClose, onCreate }: SimulateEmailMod
     try {
       await onCreate({
         email_id: sender.trim() || "student@example.com",
-        time: new Date().toISOString().slice(0, 16).replace("T", " "),
+        time: new Date().toISOString(),
         subject: subject.trim(),
         body: body.trim(),
       });
@@ -272,7 +267,6 @@ export function SimulateEmailModal({ open, onClose, onCreate }: SimulateEmailMod
               rows={5}
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Include a name, phone number (206-555-0199), or 7-digit ID to test Redacted view."
               className="apple-recessed-well rounded-[10px] p-3 text-[13px] leading-relaxed outline-none"
               style={{ color: "var(--ink-primary)" }}
             />

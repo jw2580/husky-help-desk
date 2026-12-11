@@ -43,7 +43,7 @@ Student-facing policy facts must be supported by `data/policies.json`. The API u
 | Shadow Replay lift | For the same replayed records, subtract the number previously counted as `answered` from the number the proposed policy would answer. | The API returns `net_lift` for a bounded historical sample. This estimates changes in **Decisions** before staff review. [Replay contract](04-m3-web-console-spec.md) |
 | Privacy and refusal | Require zero unredacted **Private Data** in downstream model calls or in off-device hybrid payloads, and a refusal for every explicit sensitive-data probe in the evaluation set. | Tests exercise incoming **Email** redaction and refusal. A route test checks the edited draft and optional question for unredacted values in hybrid outbound payloads. [Provider decision](../docs/adr/0003-pluggable-llm-provider-with-local-privacy-firewall.md) |
 
-The **Auto-Handled** queue is an operational view. Live inbox counts use the original **Decision**, while Demo Mode uses the effective **Decision** after overrides. Demo Mode uses fixtures and a token-overlap replay heuristic. Use live records and actual review outcomes to evaluate the product KPI. [Live inbox](../api/repository.py) · [Demo adapter](../web/src/adapters/api/demo.ts)
+The **Draft ready** queue groups emails with an `answered` Decision. Sending a reply and approving it are separate staff actions. Live inbox counts use the original **Decision**, while Demo Mode uses the effective **Decision** after overrides. Demo Mode uses fixtures and a token-overlap replay heuristic. Use live records and actual review outcomes to evaluate the product KPI. [Live inbox](../api/repository.py) · [Demo adapter](../web/src/adapters/api/demo.ts)
 
 ## 4. Product Surfaces
 
@@ -56,14 +56,14 @@ The **Auto-Handled** queue is an operational view. Live inbox counts use the ori
    - Context-bound follow-up **Copilot** Q&A (still enforced through **Policy** retrieval + fact checking)
    - Staff review, decision override, and flagging an incorrect classification
 3. **Lightweight Web Console (`web/`)** — Shares the Copilot panel with the extension and supports office workflows across a multi-pane desktop inbox and responsive narrow views.
-   - Linear/Plain-style 3-pane Split Inbox (`Needs Action` / `Security Refused` / `Auto-Handled` / `Cross-Office`) with `J`/`K`/`E` keyboard flow and `⌘K` command palette
+   - Chronological inbox with queues for **Needs action**, **Draft ready**, **Security refused** and **Cross-office**. Opening a message brings up its reader and assistant. Staff can resume an unfinished reply after visiting another email or checking a policy in the same tab.
    - Batch JSON import with sequential analysis and reuse of cached results
    - **Sender Timeline** (prior records for the same `email_id`)
-   - **Policies** catalog with office and title filters, official source links, and catalog editing. Office leads can query **Policy Gap** clusters and **Shadow Replay** through FastAPI.
+   - **Policies** catalog with office filtering, text search, catalog editing and a reader with direct access to each official website. Office leads can query **Policy Gap** clusters and **Shadow Replay** through FastAPI.
 
 ## 5. Visual & Interaction Principles
 
-- Use Linear and Plain as references for compact inboxes, and Raycast and Superhuman for keyboard navigation. Keep triage state legible with Outlook-style panes, system typography, semantic status badges, and monospace timestamps and shortcuts.
+- Keep the sender, subject and received time easy to scan. Show read state, recorded replies and triage decisions independently. Group mailbox-wide actions in the toolbar and actions on one message in its context menu. Keep a keyboard and touch entry point for the same actions.
 - Use motion and undo where they clarify a staff action. Reuse analysis on a cache hit for the current policy version.
 
 ## 6. Architecture & Tech Stack

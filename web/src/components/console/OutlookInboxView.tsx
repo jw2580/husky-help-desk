@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowBendUpLeft,
-  ArrowsLeftRight,
-  CaretDown,
-  CaretRight,
+  ArrowLeft,
   ChartBar,
   Check,
   CheckCircle,
@@ -11,18 +9,16 @@ import {
   DotsThree,
   DownloadSimple,
   EnvelopeSimple,
-  Flag,
-  Folder,
   LockKey,
   PaperPlaneTilt,
   SidebarSimple,
-  Tray,
   UploadSimple,
   WarningOctagon,
   X,
 } from "@phosphor-icons/react";
 import type { CopilotApiClient } from "../../adapters/api/types";
 import { MockInboxAdapter } from "../../adapters/mail/mock";
+import { receivedTimeMs, newestReceivedFirst } from "../../lib/receivedTime";
 import { isAbortError, readLocalStorage, writeLocalStorage } from "../../lib/utils";
 import {
   OFFICE_LABELS,
@@ -39,30 +35,29 @@ import {
   type ListEmailsParams,
   type Office,
 } from "../../types/domain";
-import {
-  HuskySceneAllCaughtUp,
-  HuskySceneSelectEmail,
-} from "../brand/HuskyIllustrations";
-import {
-  CrossOfficeHandoffGlyph,
-  OfficeGlyph,
-} from "../copilot/AssistantIcons";
-import { CopilotPanel, type CopilotTabId } from "../copilot/CopilotPanel";
+import { HuskySceneSelectEmail } from "../brand/HuskyIllustrations";
+import { CopilotPanel } from "../copilot/CopilotPanel";
 import { BatchImportModal, SimulateEmailModal } from "./OutlookModals";
+import { MailboxFilters } from "./MailboxFilters";
 import { HistorySummaryDialog } from "./HistorySummaryDialog";
 import { PrivacyXrayBody } from "./PrivacyXrayBody";
 import { TriageLine } from "../copilot/TriageHeader";
 import { EmailSummary } from "../copilot/EmailIntake";
 import { SplitHandle } from "./SplitHandle";
+import { MessageActionsMenu, type MessageMenuTarget } from "./MessageActionsMenu";
+import "./mail-editorial.css";
+import "./message-actions.css";
 
 export type QueueTab = "all" | "needs_action" | "refused" | "answered" | "cross_office";
 type NarrowPane = "queue" | "reading" | "assistant";
 
 interface OutlookInboxViewProps {
+  drafts: { manual: Map<string, string>; assistant: Map<string, string> };
   apiClient: CopilotApiClient;
   theme: "light" | "dark";
   onToggleTheme: () => void;
   searchQuery: string;
+  onResetSearch?: () => void;
   queueTab: QueueTab;
   onChangeQueueTab: (tab: QueueTab) => void;
   copilotOpen: boolean;
@@ -70,6 +65,8 @@ interface OutlookInboxViewProps {
   importTrigger: number;
   newEmailTrigger: number;
   shortcutsDisabled: boolean;
+  workspaceSearch?: React.ReactNode;
+  overviewRequest?: number;
 }
 
 const OFFICES = Object.keys(OFFICE_LABELS) as Office[];
@@ -114,10 +111,14 @@ function initials(name: string): string {
 }
 
 function shortTime(raw: string): string {
-  const parts = raw.split(" ");
-  if (parts.length < 2) return raw;
-  const [, month, day] = parts[0].split("-");
-  return month && day ? `${Number(month)}/${Number(day)} ${parts[1]}` : raw;
+  const match = /^(\d{4}-\d{2}-\d{2})(?: |T)/.exec(raw);
+  if (!match) return raw;
+  const date = new Date(match[1] + "T00:00:00Z");
+  return Number.isNaN(date.getTime()) ? raw : date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -127,7 +128,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function decisionDot(decision: Decision): { color: string; label: string } {
-  if (decision === "answered") return { color: "var(--answered-ink)", label: "Auto-Draft" };
+  if (decision === "answered") return { color: "var(--answered-ink)", label: "Draft ready" };
   if (decision === "refused") return { color: "var(--refused-ink)", label: "Blocked" };
   return { color: "var(--human-ink)", label: "Needs Staff" };
 }
@@ -137,10 +138,12 @@ function clampWidth(val: number, min: number, max: number): number {
 }
 
 export function OutlookInboxView({
+  drafts,
   apiClient,
   theme,
   onToggleTheme,
   searchQuery,
+  onResetSearch,
   queueTab,
   onChangeQueueTab,
   copilotOpen,
@@ -148,26 +151,28 @@ export function OutlookInboxView({
   importTrigger,
   newEmailTrigger,
   shortcutsDisabled,
+  workspaceSearch,
+  overviewRequest,
 }: OutlookInboxViewProps) {
-  const [foldersOpen, setFoldersOpen] = useState(false);
-  const [officesExpanded, setOfficesExpanded] = useState(true);
   const [officeFilter, setOfficeFilter] = useState<Office | "all">("all");
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-  const [narrowPane, setNarrowPane] = useState<NarrowPane>("reading");
+  const [messageMenu, setMessageMenu] = useState<MessageMenuTarget | null>(null);
+  const [narrowPane, setNarrowPane] = useState<NarrowPane>("queue");
+  const listRef = useRef<HTMLDivElement>(null);
+  const [focusedRowId, setFocusedRowId] = useState<number | null>(null);
+  const [mailFilter, setMailFilter] = useState<"all" | "unread" | "unreplied">("all");
+  const [inboxRevision, setInboxRevision] = useState(0);
+  const listGeneration = useRef(0);
 
-  // Resizable column widths (Missive / shadcn v3 Mail ResizablePanelGroup pattern)
-  const [queueWidth, setQueueWidth] = useState<number>(() => {
-    const saved = Number(readLocalStorage("hhd_queue_width", "292"));
-    return Number.isFinite(saved) && saved >= 240 ? clampWidth(saved, 240, 360) : 292;
-  });
+  useEffect(() => {
+    setNarrowPane("queue");
+    setMessageMenu(null);
+  }, [searchQuery, queueTab, officeFilter, overviewRequest]);
+
   const [assistantWidth, setAssistantWidth] = useState<number>(() => {
     const saved = Number(readLocalStorage("hhd_assistant_width", "396"));
     return Number.isFinite(saved) && saved >= 340 ? clampWidth(saved, 340, 460) : 396;
   });
-
-  useEffect(() => {
-    writeLocalStorage("hhd_queue_width", String(queueWidth));
-  }, [queueWidth]);
 
   useEffect(() => {
     writeLocalStorage("hhd_assistant_width", String(assistantWidth));
@@ -181,21 +186,32 @@ export function OutlookInboxView({
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<EmailDetailResponse | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
-  const [readIds, setReadIds] = useState<Record<number, boolean>>({});
 
   const [redactedView, setRedactedView] = useState(false);
   const [composerExpanded, setComposerExpanded] = useState(false);
-  const [composerText, setComposerText] = useState("");
+  const [composerText, setComposerTextState] = useState("");
+  const composerFingerprint = useRef<string | undefined>(undefined);
+  const pendingReply = useRef<number | null>(null);
+  const setComposerText = useCallback((text: string) => {
+    const key = composerFingerprint.current;
+    if (key) {
+      if (text.length) drafts.manual.set(key, text);
+      else drafts.manual.delete(key);
+    }
+    setComposerTextState(text);
+  }, [drafts]);
   const [justInserted, setJustInserted] = useState(false);
   const [sentNotice, setSentNotice] = useState(false);
 
-  const [requestedCopilotTab, setRequestedCopilotTab] = useState<{
-    tab: CopilotTabId;
-    seq: number;
-  } | null>(null);
 
   const [savingApprove, setSavingApprove] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const timeout = setTimeout(() => setToast(null), 4500);
+    return () => clearTimeout(timeout);
+  }, [toast]);
+
   const [importOpen, setImportOpen] = useState(false);
   const [newMailOpen, setNewMailOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -239,7 +255,7 @@ export function OutlookInboxView({
         if (insertTimerRef.current) clearTimeout(insertTimerRef.current);
         insertTimerRef.current = setTimeout(() => setJustInserted(false), 1200);
       }),
-    [focusReplyComposer],
+    [focusReplyComposer, setComposerText],
   );
 
   useEffect(() => {
@@ -254,6 +270,7 @@ export function OutlookInboxView({
 
   useEffect(() => {
     if (!moreMenuOpen) return;
+    moreMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
     const onDown = (e: MouseEvent) => {
       if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
         setMoreMenuOpen(false);
@@ -288,24 +305,21 @@ export function OutlookInboxView({
   }, [queueTab, officeFilter]);
 
   const loadList = useCallback(
-    async (signal?: AbortSignal, preferredId?: number | null) => {
+    async (signal?: AbortSignal) => {
+      const generation = ++listGeneration.current;
       setLoadingList(true);
       setListError(null);
       try {
         const res = await apiClient.listEmails(queryParams, signal);
-        if (signal?.aborted) return;
+        if (signal?.aborted || generation !== listGeneration.current) return;
         setCounts(res.counts);
-        setItems(res.items);
-        setSelectedId((prev) => {
-          const target = preferredId !== undefined ? preferredId : prev;
-          if (target !== null && res.items.some((r) => r.id === target)) return target;
-          return res.items[0]?.id ?? null;
-        });
+        setItems([...res.items].sort(newestReceivedFirst));
+        setSelectedId((current) => res.items.some((row) => row.id === current) ? current : null);
       } catch (err) {
-        if (isAbortError(err)) return;
+        if (isAbortError(err) || generation !== listGeneration.current) return;
         setListError(err instanceof Error ? err.message : "Failed to load mailbox.");
       } finally {
-        if (!signal?.aborted) setLoadingList(false);
+        if (!signal?.aborted && generation === listGeneration.current) setLoadingList(false);
       }
     },
     [apiClient, queryParams],
@@ -315,7 +329,7 @@ export function OutlookInboxView({
     const controller = new AbortController();
     void loadList(controller.signal);
     return () => controller.abort();
-  }, [loadList]);
+  }, [loadList, inboxRevision]);
 
   const loadDetail = useCallback(
     async (id: number, signal?: AbortSignal) => {
@@ -336,11 +350,11 @@ export function OutlookInboxView({
 
   useEffect(() => {
     if (selectedId === null) {
+      setNarrowPane("queue");
       setDetail(null);
       mailAdapter.setActiveEmail(null);
       return;
     }
-    setReadIds((prev) => (prev[selectedId] ? prev : { ...prev, [selectedId]: true }));
     const controller = new AbortController();
     void loadDetail(selectedId, controller.signal);
     return () => controller.abort();
@@ -354,9 +368,16 @@ export function OutlookInboxView({
     detail && detail.id === selectedId ? detail : selectedListItem;
   const activeKey = activeRecord ? emailClientKey(activeRecord) : null;
 
-  useEffect(() => {
-    setComposerText("");
-    setComposerExpanded(false);
+  useLayoutEffect(() => {
+    const key = activeRecord?.fingerprint;
+    composerFingerprint.current = key;
+    const saved = key ? drafts.manual.get(key) : undefined;
+    setComposerTextState(saved ?? "");
+    setComposerExpanded(saved !== undefined);
+    if (activeRecord && pendingReply.current === activeRecord.id) {
+      pendingReply.current = null;
+      focusReplyComposer();
+    }
     setJustInserted(false);
     setSentNotice(false);
     setRedactedView(false);
@@ -371,7 +392,7 @@ export function OutlookInboxView({
       body: activeRecord.body,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeKey, mailAdapter]);
+  }, [activeKey, activeRecord?.fingerprint, mailAdapter, focusReplyComposer, drafts]);
 
   const hydratedRecord = useMemo<AnalyzeEmailResponse | null>(() => {
     if (!activeRecord) return null;
@@ -384,7 +405,7 @@ export function OutlookInboxView({
     };
   }, [activeRecord, detail]);
 
-  const visibleItems = useMemo(() => {
+  const matchingItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return items;
     return items.filter(
@@ -396,11 +417,47 @@ export function OutlookInboxView({
         OFFICE_LABELS[effectiveOffice(r)].toLowerCase().includes(q),
     );
   }, [items, searchQuery]);
+  const unreadItems = useMemo(() => matchingItems.filter((row) => row.unread === true), [matchingItems]);
+  const unrepliedItems = useMemo(() => matchingItems.filter((row) => row.reply_recorded_at === null), [matchingItems]);
+  const visibleItems = mailFilter === "unread" ? unreadItems : mailFilter === "unreplied" ? unrepliedItems : matchingItems;
+
+  const menuRecord = messageMenu ? items.find((row) => row.id === messageMenu.id) : undefined;
+  const closeMessageMenu = useCallback((restoreFocus: boolean) => {
+    setMessageMenu(null);
+    if (!restoreFocus || !messageMenu) return;
+    const { trigger, id } = messageMenu;
+    const index = visibleItems.findIndex((item) => item.id === id);
+    requestAnimationFrame(() => {
+      if (trigger.isConnected && !trigger.closest("[hidden]")) {
+        trigger.focus({ preventScroll: true });
+        return;
+      }
+      const rows = listRef.current?.querySelectorAll<HTMLButtonElement>("[data-mail-id]");
+      const nearest = rows?.[Math.min(Math.max(index, 0), rows.length - 1)];
+      (nearest ?? listRef.current)?.focus({ preventScroll: true });
+    });
+  }, [messageMenu, visibleItems]);
+
+  const showMessageMenu = (id: number, trigger: HTMLElement, reader = false, point?: { x: number; y: number }) => {
+    if (!point && messageMenu?.trigger === trigger && messageMenu.id === id) {
+      closeMessageMenu(true);
+      return;
+    }
+    const bounds = trigger.getBoundingClientRect();
+    setMoreMenuOpen(false);
+    setMessageMenu({ id, trigger, reader, x: point?.x ?? bounds.left, y: point?.y ?? bounds.bottom + 3 });
+  };
+
+  const setReadStatus = useCallback((id: number, unread: boolean) => {
+    if (!apiClient.setEmailUnread) return;
+    apiClient.setEmailUnread(id, unread);
+    setItems((rows) => rows.map((row) => row.id === id ? { ...row, unread } : row));
+  }, [apiClient]);
 
   const handleRecordMutated = useCallback(
     (updated: EmailRecord) => {
       setItems((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      void loadList(undefined, updated.id);
+      void loadList();
       if (selectedIdRef.current === updated.id) {
         void loadDetail(updated.id);
       }
@@ -429,38 +486,54 @@ export function OutlookInboxView({
     [apiClient, selectedId, savingApprove, handleRecordMutated],
   );
 
+  const openEmail = useCallback((id: number) => {
+    setReadStatus(id, false);
+    setFocusedRowId(id);
+    setSelectedId(id);
+    setNarrowPane("reading");
+    requestAnimationFrame(() => messageContentRef.current?.focus({ preventScroll: true }));
+  }, [setReadStatus]);
+
+  const replyToMessage = (id: number) => {
+    openEmail(id);
+    if (activeRecord?.id === id) focusReplyComposer();
+    else pendingReply.current = id;
+  };
+
+  const backToInbox = () => {
+    setNarrowPane("queue");
+    requestAnimationFrame(() => {
+      const card = listRef.current?.querySelector<HTMLButtonElement>(`[data-mail-id="${selectedIdRef.current}"]`);
+      (card ?? listRef.current?.querySelector<HTMLButtonElement>("[data-mail-id]"))?.focus();
+    });
+  };
+
   useEffect(() => {
-    if (shortcutsDisabled || importOpen || newMailOpen || historyOpen) return;
+    if (shortcutsDisabled || importOpen || newMailOpen || historyOpen || moreMenuOpen || messageMenu) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return;
       const key = e.key.toLowerCase();
-      if (key === "j" && visibleItems.length > 0) {
+      if ((key === "j" || key === "k") && visibleItems.length > 0) {
         e.preventDefault();
-        const idx = visibleItems.findIndex((r) => r.id === selectedId);
-        const nextIdx = idx < 0 ? 0 : Math.min(idx + 1, visibleItems.length - 1);
-        setSelectedId(visibleItems[nextIdx].id);
-      } else if (key === "k" && visibleItems.length > 0) {
-        e.preventDefault();
-        const idx = visibleItems.findIndex((r) => r.id === selectedId);
-        const prevIdx = idx <= 0 ? 0 : idx - 1;
-        setSelectedId(visibleItems[prevIdx].id);
-      } else if (key === "e" && selectedId !== null && !savingApprove) {
+        const currentId = narrowPane === "queue" ? focusedRowId : selectedId;
+        const idx = visibleItems.findIndex((r) => r.id === currentId);
+        const next = Math.max(0, Math.min(visibleItems.length - 1, idx + (key === "j" ? 1 : -1)));
+        if (narrowPane === "queue") {
+          listRef.current?.querySelector<HTMLButtonElement>(`[data-mail-id="${visibleItems[next].id}"]`)?.focus();
+        } else {
+          openEmail(visibleItems[next].id);
+        }
+      } else if (key === "e" && narrowPane !== "queue" && selectedId !== null && !savingApprove) {
         e.preventDefault();
         void handleQuickApprove("Approved via keyboard shortcut.");
+      } else if (key === "escape" && narrowPane !== "queue") {
+        backToInbox();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    shortcutsDisabled,
-    importOpen,
-    newMailOpen,
-    historyOpen,
-    visibleItems,
-    selectedId,
-    savingApprove,
-    handleQuickApprove,
-  ]);
+  }, [shortcutsDisabled, importOpen, newMailOpen, historyOpen, moreMenuOpen, messageMenu, visibleItems, selectedId,
+      narrowPane, focusedRowId, savingApprove, handleQuickApprove, openEmail]);
 
   const handleExportHistory = async () => {
     setMoreMenuOpen(false);
@@ -481,46 +554,53 @@ export function OutlookInboxView({
     }
   };
 
+  const showIncomingList = () => {
+    onResetSearch?.();
+    onChangeQueueTab("all");
+    setOfficeFilter("all");
+    setMailFilter("all");
+    setNarrowPane("queue");
+    setInboxRevision((value) => value + 1);
+    requestAnimationFrame(() => {
+      const collection = listRef.current?.parentElement;
+      if (collection) collection.scrollTop = 0;
+    });
+  };
+
   const handleImportBatch = async (emails: ActiveEmail[]) => {
     const res = await apiClient.analyzeBatch(emails);
     setToast(`Imported ${res.processed} new, ${res.cached} already processed.`);
-    const firstId = res.records[0]?.id ?? null;
-    await loadList(undefined, firstId);
-    if (firstId !== null) setSelectedId(firstId);
+    showIncomingList();
   };
 
   const handleSimulateEmail = async (email: ActiveEmail) => {
-    const created = await apiClient.analyzeEmail(email);
-    setToast(`Received “${created.subject}”.`);
-    onChangeQueueTab("all");
-    setOfficeFilter("all");
-    await loadList(undefined, created.id);
-    setSelectedId(created.id);
+    const result = await apiClient.analyzeEmail(email);
+    setToast(result.cached ? "This email is already in the inbox." : `Received “${result.subject}”.`);
+    showIncomingList();
   };
 
   const handleAssistantToolbarClick = () => {
-    if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1280px)").matches) {
+    if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1100px)").matches) {
       setNarrowPane((p) => (p === "assistant" ? "reading" : "assistant"));
       return;
     }
     onToggleCopilot();
   };
 
-  const folders: Array<{ id: QueueTab; shortLabel: string; label: string; count: number; dot?: string }> = [
-    { id: "all", shortLabel: "All", label: "Inbox (All)", count: counts.all },
-    { id: "needs_action", shortLabel: "Needs Action", label: "Needs Action", count: counts.needs_action, dot: "var(--human-ink)" },
-    { id: "refused", shortLabel: "Refused", label: "Security Refused", count: counts.refused, dot: "var(--refused-ink)" },
-    { id: "answered", shortLabel: "Auto", label: "Auto-Handled", count: counts.answered, dot: "var(--answered-ink)" },
-    { id: "cross_office", shortLabel: "Cross", label: "Cross-Office", count: counts.cross_office, dot: "var(--uw-purple)" },
+  const folders: Array<{ id: QueueTab; label: string }> = [
+    { id: "all", label: "Inbox" },
+    { id: "needs_action", label: "Needs action" },
+    { id: "refused", label: "Security refused" },
+    { id: "answered", label: "Draft ready" },
+    { id: "cross_office", label: "Cross-office" },
   ];
-
-  const hideRowDecisionDot =
-    queueTab === "needs_action" || queueTab === "refused" || queueTab === "answered";
 
   const activePrivateCount = activeRecord ? countPrivateDataItems(activeRecord.private_data) : 0;
   const senderTimeline = detail && detail.id === selectedId ? detail.sender_timeline : [];
   const reviewActions = detail && detail.id === selectedId ? detail.review_actions : [];
-  const hasFiltersActive = searchQuery.trim() !== "" || officeFilter !== "all";
+  const hasFiltersActive = searchQuery.trim() !== "" || officeFilter !== "all" || mailFilter !== "all";
+  const emptyQueue = !hasFiltersActive && counts.all > 0;
+  const rovingId = visibleItems.some((r) => r.id === focusedRowId) ? focusedRowId : visibleItems[0]?.id;
 
   const copilotContextSlot = activeRecord ? (
     <div className="flex flex-col gap-4 text-[12.5px]">
@@ -550,7 +630,7 @@ export function OutlookInboxView({
               <button
                 key={prior.id}
                 type="button"
-                onClick={() => setSelectedId(prior.id)}
+                onClick={() => openEmail(prior.id)}
                 className="flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
               >
                 <span className="truncate font-medium" style={{ color: "var(--ink-primary)" }}>
@@ -587,7 +667,7 @@ export function OutlookInboxView({
         </div>
         {reviewActions.length === 0 ? (
           <p className="m-0 text-[12px]" style={{ color: "var(--ink-muted)" }}>
-            No review recorded yet. Press E or flag to log a review.
+            No reviews yet.
           </p>
         ) : (
           <div className="apple-card divide-y divide-[var(--border-hairline)] overflow-hidden">
@@ -668,7 +748,7 @@ export function OutlookInboxView({
   ) : null;
 
   return (
-    <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="editorial-mail flex h-full min-w-0 flex-1 flex-col overflow-hidden">
       {listError && (
         <div
           role="alert"
@@ -691,248 +771,30 @@ export function OutlookInboxView({
           </button>
         </div>
       )}
-      {/* Narrow-screen Switcher (< 1280px, keeps all mounted panels in DOM) */}
-      <div
-        role="group"
-        aria-label="Workspace pane switcher"
-        className="flex shrink-0 items-center border-b px-2.5 py-1.5 xl:hidden"
-        style={{ background: "var(--pane-sidebar)", borderColor: "var(--divider)" }}
-      >
-        <div className="apple-recessed-well inline-flex flex-1 items-center rounded-[8px] p-[2px]">
-          <button
-            type="button"
-            aria-pressed={narrowPane === "queue"}
-            onClick={() => setNarrowPane("queue")}
-            className="flex-1 cursor-pointer rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-colors md:hidden"
-            style={{
-              background: narrowPane === "queue" ? "var(--bg-selected)" : undefined,
-              color: narrowPane === "queue" ? "var(--uw-purple)" : "var(--ink-secondary)",
-              fontWeight: narrowPane === "queue" ? 600 : 500,
-              boxShadow: narrowPane === "queue" ? "var(--shadow-segmented-pill)" : "none",
-            }}
-          >
-            Queue ({visibleItems.length})
+      <div className={`studio-mail-head ${narrowPane === "queue" ? "" : "is-reading"}`}>
+        {narrowPane === "queue" ? (
+          <h1>{folders.find((folder) => folder.id === queueTab)?.label}</h1>
+        ) : (
+          <button type="button" className="studio-mail-back" onClick={backToInbox} aria-label="Back to inbox">
+            <ArrowLeft size={16} /> Inbox
           </button>
-          <button
-            type="button"
-            aria-pressed={narrowPane !== "assistant" && narrowPane !== "queue"}
-            onClick={() => setNarrowPane("reading")}
-            className="flex-1 cursor-pointer rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              background: narrowPane !== "assistant" && narrowPane !== "queue" ? "var(--bg-selected)" : undefined,
-              color:
-                narrowPane !== "assistant" && narrowPane !== "queue"
-                  ? "var(--uw-purple)"
-                  : "var(--ink-secondary)",
-              fontWeight: narrowPane !== "assistant" && narrowPane !== "queue" ? 600 : 500,
-              boxShadow:
-                narrowPane !== "assistant" && narrowPane !== "queue"
-                  ? "var(--shadow-segmented-pill)"
-                  : "none",
-            }}
-          >
-            Message
-          </button>
-          <button
-            type="button"
-            aria-pressed={narrowPane === "assistant"}
-            onClick={() => setNarrowPane("assistant")}
-            className="flex-1 cursor-pointer rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              background: narrowPane === "assistant" ? "var(--bg-selected)" : undefined,
-              color: narrowPane === "assistant" ? "var(--uw-purple)" : "var(--ink-secondary)",
-              fontWeight: narrowPane === "assistant" ? 600 : 500,
-              boxShadow: narrowPane === "assistant" ? "var(--shadow-segmented-pill)" : "none",
-            }}
-          >
-            Assistant
-          </button>
-        </div>
-      </div>
-
-      {/* Connected Flush 3-Column Workbench */}
-      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-        {/* Optional Collapsible Folders Sidebar (xl+ desktop) */}
-        {foldersOpen && (
-          <>
-            <nav
-              aria-label="Mail folders"
-              className="hhd-scroll hidden w-[196px] shrink-0 flex-col gap-5 overflow-y-auto px-2.5 py-3.5 xl:flex"
-              style={{ background: "var(--pane-sidebar)" }}
-            >
-              <div>
-                <div
-                  className="mb-1.5 px-2.5 text-[10.5px] font-semibold tracking-wider uppercase"
-                  style={{ color: "var(--ink-muted)" }}
-                >
-                  Queues
-                </div>
-                <div role="tablist" aria-label="Split inbox queues" className="flex flex-col gap-0.5">
-                  {folders.map((folder) => {
-                    const active = queueTab === folder.id;
-                    return (
-                      <button
-                        key={folder.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => onChangeQueueTab(folder.id)}
-                        className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
-                        style={{
-                          background: active ? "var(--bg-selected)" : undefined,
-                          color: active ? "var(--uw-purple)" : "var(--ink-secondary)",
-                          fontWeight: active ? 600 : 500,
-                          boxShadow: active ? "var(--shadow-selected-row)" : "none",
-                        }}
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          {folder.id === "cross_office" ? (
-                            <CrossOfficeHandoffGlyph className="h-4 w-4 shrink-0" />
-                          ) : folder.dot ? (
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ background: folder.dot }}
-                            />
-                          ) : (
-                            <Tray weight="duotone" className="h-4 w-4 shrink-0 opacity-80" />
-                          )}
-                          <span className="truncate">{folder.label}</span>
-                        </span>
-                        <span
-                          className="font-mono-meta shrink-0 text-[11px]"
-                          style={{ color: active ? "var(--uw-purple)" : "var(--ink-muted)" }}
-                        >
-                          {folder.count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setOfficesExpanded((v) => !v)}
-                  className="mb-1.5 flex w-full cursor-pointer items-center gap-1 px-2 text-left text-[10.5px] font-semibold tracking-wider uppercase"
-                  style={{ color: "var(--ink-muted)" }}
-                >
-                  {officesExpanded ? (
-                    <CaretDown weight="bold" className="h-3 w-3" />
-                  ) : (
-                    <CaretRight weight="bold" className="h-3 w-3" />
-                  )}
-                  UW Offices
-                </button>
-                {officesExpanded && (
-                  <div className="flex flex-col gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setOfficeFilter("all")}
-                      className="flex h-7.5 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
-                      style={{
-                        background: officeFilter === "all" ? "var(--bg-selected)" : undefined,
-                        color: officeFilter === "all" ? "var(--uw-purple)" : "var(--ink-secondary)",
-                        fontWeight: officeFilter === "all" ? 600 : 400,
-                        boxShadow: officeFilter === "all" ? "var(--shadow-control)" : "none",
-                      }}
-                    >
-                      <Folder weight="duotone" className="h-4 w-4 shrink-0 opacity-75" />
-                      All offices
-                    </button>
-                    {OFFICES.map((office) => {
-                      const active = officeFilter === office;
-                      return (
-                        <button
-                          key={office}
-                          type="button"
-                          onClick={() => setOfficeFilter(office)}
-                          className="flex h-7.5 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
-                          style={{
-                            background: active ? "var(--bg-selected)" : undefined,
-                            color: active ? "var(--uw-purple)" : "var(--ink-secondary)",
-                            fontWeight: active ? 600 : 400,
-                            boxShadow: active ? "var(--shadow-control)" : "none",
-                          }}
-                        >
-                          <OfficeGlyph office={office} className="h-4 w-4" />
-                          <span className="truncate">{OFFICE_LABELS[office]}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </nav>
-            <div className="hidden w-[1px] shrink-0 xl:block" style={{ background: "var(--divider)" }} />
-          </>
         )}
-
-        {/* Column 1: Missive + shadcn Mail Queue List */}
-        <section
-          aria-label="Email queue"
-          className={`${
-            narrowPane === "queue" ? "flex w-full" : "hidden"
-          } md:flex md:w-[262px] xl:w-[var(--q-width)] shrink-0 flex-col overflow-hidden`}
-          style={{
-            background: "var(--pane-sidebar)",
-            ["--q-width" as string]: `${queueWidth}px`,
-          }}
-        >
-          {/* Aligned 52px Queue Header */}
-          <div
-            className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b px-3"
-            style={{ borderColor: "var(--divider)" }}
-          >
-            <div className="flex min-w-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setFoldersOpen((v) => !v)}
-                aria-label="Toggle folders pane"
-                aria-pressed={foldersOpen}
-                className="hidden h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] transition-colors hover:bg-[var(--bg-hover)] xl:inline-flex"
-                style={{
-                  background: foldersOpen ? "var(--bg-selected)" : undefined,
-                  color: foldersOpen ? "var(--uw-purple)" : "var(--ink-secondary)",
-                  boxShadow: foldersOpen ? "var(--shadow-control)" : "none",
-                }}
-                title="Show or hide folders"
-              >
-                <SidebarSimple weight="duotone" className="h-[18px] w-[18px]" />
-              </button>
-
-              <select
-                aria-label="Filter by office"
-                value={officeFilter}
-                onChange={(e) => setOfficeFilter(e.target.value as Office | "all")}
-                className="min-w-0 cursor-pointer rounded-md border-0 bg-transparent py-1 text-[13px] font-semibold outline-none"
-                style={{ color: "var(--ink-primary)" }}
-              >
-                <option value="all">All UW offices</option>
-                {OFFICES.map((office) => (
-                  <option key={office} value={office}>
-                    {OFFICE_LABELS[office]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1">
-              {hasFiltersActive && (
-                <span className="font-mono-meta text-[11px]" style={{ color: "var(--ink-muted)" }}>
-                  {visibleItems.length}
-                </span>
-              )}
-              <div ref={moreMenuRef} className="relative">
+        <div className="studio-mail-head-actions">
+          {workspaceSearch}
+              <div ref={moreMenuRef} className="relative"
+                onBlur={(event) => {
+                  if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMoreMenuOpen(false);
+                }}>
                 <button
                   ref={moreButtonRef}
                   type="button"
                   onClick={() => setMoreMenuOpen((v) => !v)}
                   aria-label="More mail actions"
+                  aria-haspopup="menu"
                   aria-expanded={moreMenuOpen}
                   className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] transition-colors hover:bg-[var(--bg-hover)]"
                   style={{ color: "var(--ink-secondary)" }}
-                  title="More mail actions"
+                  title="Mailbox actions"
                 >
                   <DotsThree weight="bold" className="h-5 w-5" />
                 </button>
@@ -940,8 +802,39 @@ export function OutlookInboxView({
                 {moreMenuOpen && (
                   <div
                     role="menu"
-                    className="apple-glass-popover absolute top-9 right-0 z-40 w-56 rounded-[12px] p-1.5"
+                    aria-label="Mailbox actions"
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setMoreMenuOpen(false);
+                        moreButtonRef.current?.focus();
+                      } else if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
+                        event.preventDefault();
+                        const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+                        const current = options.indexOf(document.activeElement as HTMLButtonElement);
+                        const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+                          : (current + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+                        options[next]?.focus();
+                      }
+                    }}
+                    className="mail-menu apple-glass-popover absolute top-9 right-0 z-40 w-56 rounded-[12px] p-1.5"
                   >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-haspopup="dialog"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setHistoryOpen(true);
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
+                      style={{ color: "var(--ink-primary)" }}
+                    >
+                      <ChartBar weight="duotone" className="h-4 w-4" style={{ color: "var(--ink-muted)" }} />
+                      History summary
+                    </button>
+                    <div role="separator" className="my-1 border-t border-[var(--divider)]" />
                     <button
                       type="button"
                       role="menuitem"
@@ -971,301 +864,155 @@ export function OutlookInboxView({
                     <button
                       type="button"
                       role="menuitem"
-                      aria-haspopup="dialog"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        setHistoryOpen(true);
-                      }}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
-                      style={{ color: "var(--ink-primary)" }}
-                    >
-                      <ChartBar weight="duotone" className="h-4 w-4" style={{ color: "var(--ink-muted)" }} />
-                      History summary
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
                       onClick={() => void handleExportHistory()}
                       className="flex w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
                       style={{ color: "var(--ink-primary)" }}
                     >
                       <DownloadSimple weight="duotone" className="h-4 w-4" style={{ color: "var(--ink-muted)" }} />
-                      Export history.json
+                      Export email records (JSON)
                     </button>
                   </div>
                 )}
               </div>
-            </div>
-          </div>
+        </div>
+      </div>
 
-          {/* Compact Split Queue Filter Strip */}
-          {!foldersOpen && (
-            <div
-              role="tablist"
-              aria-label="Split inbox queues"
-              className="flex shrink-0 flex-wrap gap-1 border-b px-2.5 py-2"
-              style={{ borderColor: "var(--divider)" }}
-            >
-              {folders.map((folder) => {
-                const active = queueTab === folder.id;
-                return (
-                  <button
-                    key={`c-${folder.id}`}
-                    type="button"
-                    role="tab"
-                    aria-label={`${folder.label} ${folder.count}`}
-                    aria-selected={active}
-                    onClick={() => onChangeQueueTab(folder.id)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-[7px] px-2 py-1 text-[11px] transition-colors hover:bg-[var(--bg-hover)]"
-                    style={{
-                      background: active ? "var(--bg-selected)" : undefined,
-                      color: active ? "var(--uw-purple)" : "var(--ink-secondary)",
-                      fontWeight: active ? 600 : 500,
-                      boxShadow: active ? "var(--shadow-segmented-pill)" : "none",
-                    }}
-                  >
-                    {folder.id === "cross_office" ? (
-                      <ArrowsLeftRight weight="duotone" className="h-3.5 w-3.5 shrink-0" />
-                    ) : (
-                      folder.dot && (
-                        <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-full"
-                          style={{ background: folder.dot }}
-                        />
-                      )
-                    )}
-                    <span>{folder.shortLabel}</span>
-                    <span
-                      className="font-mono-meta text-[10.5px]"
-                      style={{ color: active ? "var(--uw-purple)" : "var(--ink-muted)" }}
-                    >
-                      {folder.count}
-                    </span>
-                  </button>
-                );
-              })}
+      <section aria-label="Email queue" hidden={narrowPane !== "queue"} className="studio-collection hhd-scroll">
+        <div className="mail-filter-bar">
+          <span className="mail-filter-count" aria-live="polite">{loadingList ? "Loading messages…" : `${visibleItems.length} ${visibleItems.length === 1 ? "message" : "messages"}`}</span>
+          <MailboxFilters
+            summary={[
+              mailFilter === "unread" ? "Unread" : mailFilter === "unreplied" ? "Unreplied" : "",
+              officeFilter === "all" ? "" : OFFICE_LABELS[officeFilter],
+            ].filter(Boolean).join(" · ")}
+            onClear={() => { setMailFilter("all"); setOfficeFilter("all"); }}>
+            {(apiClient.setEmailUnread || apiClient.recordSandboxReply || items.some((row) => typeof row.unread === "boolean")) && (
+              <label>Show
+                <select aria-label="Filter messages" value={mailFilter}
+                  onChange={(event) => setMailFilter(event.target.value as typeof mailFilter)}>
+                  <option value="all">All messages</option>
+                  <option value="unread">Unread ({unreadItems.length})</option>
+                  {apiClient.recordSandboxReply && <option value="unreplied">Unreplied</option>}
+                </select>
+              </label>
+            )}
+            <label>Office
+              <select aria-label="Filter by office" value={officeFilter}
+                onChange={(event) => setOfficeFilter(event.target.value as Office | "all")}>
+                <option value="all">All offices</option>
+                {OFFICES.map((office) => <option key={office} value={office}>{OFFICE_LABELS[office]}</option>)}
+              </select>
+            </label>
+            <label className="mail-filter-queue">Queue
+              <select aria-label="Filter by queue" value={queueTab}
+                onChange={(event) => onChangeQueueTab(event.target.value as QueueTab)}>
+                {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.id === "all" ? "All mail" : folder.label}</option>)}
+              </select>
+            </label>
+          </MailboxFilters>
+        </div>
+        {toast && narrowPane === "queue" && <p className="mail-incoming-notice" role="status">{toast}</p>}
+        <div role="listbox" aria-label="Inbox messages" tabIndex={-1} ref={listRef} className="mail-message-list"
+          onKeyDown={(e) => {
+            if (!["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+            const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("[data-mail-id]"));
+            const current = buttons.indexOf(e.target as HTMLButtonElement);
+            if (current < 0) return;
+            e.preventDefault();
+            const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
+            const index = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : Math.max(0, Math.min(buttons.length - 1, current + step));
+            buttons[index]?.focus();
+          }}>
+          {loadingList && !items.length && !listError && (
+            <div aria-busy="true" aria-label="Loading queue" className="mail-loading-rows">
+              {[1, 2, 3].map((n) => <span key={n} className="hhd-skeleton" />)}
             </div>
           )}
-
-          {/* Dense Structured Mail List (Missive + shadcn MailList hierarchy) */}
-          <div
-            role="listbox"
-            aria-label="Inbox messages"
-            className="hhd-scroll flex flex-1 flex-col gap-1.5 overflow-y-auto p-2.5"
-          >
-            {listError ? null : loadingList ? (
-              <div className="flex flex-col gap-2" aria-busy="true" aria-label="Loading queue">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <div key={n} className="hhd-skeleton h-[96px] rounded-[10px]" />
-                ))}
-              </div>
-            ) : visibleItems.length === 0 ? (
-              hasFiltersActive ? (
-                <div className="p-6 text-center text-[12.5px]">
-                  <p className="m-0 font-medium" style={{ color: "var(--ink-primary)" }}>
-                    No matching emails
-                  </p>
-                  <p className="mt-1 mb-3 text-[12px]" style={{ color: "var(--ink-muted)" }}>
-                    Try adjusting the search term or UW office filter.
-                  </p>
-                  {officeFilter !== "all" && (
-                    <button
-                      type="button"
-                      onClick={() => setOfficeFilter("all")}
-                      className="apple-btn-secondary inline-flex h-7.5 cursor-pointer items-center rounded-[8px] px-3 text-[11.5px] font-medium"
-                    >
-                      Show all offices
-                    </button>
+          {!listError && visibleItems.map((rec) => {
+            const office = effectiveOffice(rec);
+            const sender = displayName(rec.email_id);
+            const decision = effectiveDecision(rec);
+            const status = decisionDot(decision);
+            const showOffice = office !== queryParams.office;
+            const showStatus = decision !== queryParams.decision;
+            const snippet = rec.intake?.summary || rec.redacted_text || rec.body;
+            const unread = rec.unread === true;
+            const timeMs = receivedTimeMs(rec);
+            const date = new Date(timeMs);
+            const validDate = Number.isFinite(timeMs) && !Number.isNaN(date.getTime());
+            const today = validDate && date.toDateString() === new Date().toDateString();
+            const displayTime = !validDate ? "—" : today
+              ? date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+              : date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+            return (
+              <div key={rec.id} className="mail-message-item" role="presentation">
+              <button type="button" role="option" aria-selected={focusedRowId === rec.id}
+                data-mail-id={rec.id} data-unread={unread} data-routing={showOffice || showStatus} className="mail-message-row"
+                tabIndex={rovingId === rec.id ? 0 : -1}
+                onFocus={() => setFocusedRowId(rec.id)} onClick={() => openEmail(rec.id)}
+                aria-keyshortcuts="Shift+F10"
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  showMessageMenu(rec.id, event.currentTarget, false, { x: event.clientX, y: event.clientY });
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+                    event.preventDefault();
+                    showMessageMenu(rec.id, event.currentTarget);
+                  }
+                }}>
+                <span className="mail-read-dot" aria-hidden="true" />
+                {rec.unread !== undefined && <span className="sr-only">{unread ? "Unread." : "Read."}</span>}
+                <span className="mail-row-correspondent">
+                  <span className="mail-row-sender">{sender}</span>
+                  {rec.reply_recorded_at && (
+                    <span className="mail-row-replied" title="Replied">
+                      <ArrowBendUpLeft aria-hidden="true" size={14} /><span className="sr-only">Replied</span>
+                    </span>
                   )}
-                </div>
-              ) : counts.all === 0 ? (
-                <div className="p-6 text-center text-[12.5px]">
-                  <p className="m-0 font-medium" style={{ color: "var(--ink-primary)" }}>
-                    No student emails loaded
-                  </p>
-                  <p className="mt-1 mb-3 text-[12px]" style={{ color: "var(--ink-muted)" }}>
-                    Simulate an incoming email or import JSON to begin triage.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setNewMailOpen(true)}
-                    className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-[11.5px] font-medium"
-                  >
-                    <EnvelopeSimple weight="duotone" className="h-4 w-4" />
-                    Simulate email
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
-                  <HuskySceneAllCaughtUp className="mb-3 h-40 w-auto" />
-                  <p className="font-display m-0 text-[14px] font-semibold" style={{ color: "var(--ink-primary)" }}>
-                    All caught up
-                  </p>
-                  <p className="mt-1 mb-0 text-[12px]" style={{ color: "var(--ink-muted)" }}>
-                    No emails remaining in this queue.
-                  </p>
-                </div>
-              )
-            ) : (
-              visibleItems.map((rec, idx) => {
-                const selected = rec.id === selectedId;
-                const unread = idx < 3 && !readIds[rec.id] && rec.review_status === "pending";
-                const dec = effectiveDecision(rec);
-                const off = effectiveOffice(rec);
-                const dot = decisionDot(dec);
-                const sender = displayName(rec.email_id);
-                const hasCross = (rec.escalation_brief?.secondary_offices?.length ?? 0) > 0;
-
-                return (
-                  <button
-                    key={rec.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onClick={() => {
-                      setSelectedId(rec.id);
-                      setNarrowPane("reading");
-                    }}
-                    className="relative flex w-full cursor-pointer flex-col gap-1 rounded-[10px] border p-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                    style={{
-                      background: selected ? "var(--row-selected-bg)" : "var(--bg-control)",
-                      borderColor: selected ? "var(--accent-border)" : "var(--border-hairline)",
-                    }}
-                  >
-                    {selected && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full"
-                        style={{ background: "var(--uw-purple)" }}
-                      />
-                    )}
-
-                    {/* Row 1: Sender + Unread + Time */}
-                    <div className="flex w-full items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        {unread && (
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{ background: "var(--uw-purple)" }}
-                            aria-label="Unread"
-                          />
-                        )}
-                        <span
-                          className="truncate text-[13px] leading-tight"
-                          style={{
-                            color: "var(--ink-primary)",
-                            fontWeight: unread || selected ? 600 : 500,
-                          }}
-                        >
-                          {sender}
-                        </span>
-                      </div>
-                      <span
-                        className="font-mono-meta shrink-0 text-[10.5px]"
-                        style={{ color: selected ? "var(--ink-secondary)" : "var(--ink-muted)" }}
-                      >
-                        {shortTime(rec.time)}
-                      </span>
-                    </div>
-
-                    {/* Row 2: Subject */}
-                    <div className="flex items-center gap-1.5">
-                      {!hideRowDecisionDot && (
-                        <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-full"
-                          style={{ background: dot.color }}
-                          title={dot.label}
-                        />
-                      )}
-                      <span
-                        className="truncate text-[12px] leading-snug font-medium"
-                        style={{ color: "var(--ink-primary)" }}
-                      >
-                        {rec.subject}
-                      </span>
-                    </div>
-
-                    {/* Row 3: 2-line Snippet */}
-                    <div
-                      className="line-clamp-2 text-[11.5px] leading-[1.4]"
-                      style={{ color: "var(--ink-muted)" }}
-                    >
-                      {rec.body}
-                    </div>
-
-                    {/* Row 4: Office badge + Handoff + Review Status */}
-                    <div className="mt-0.5 flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span
-                          className="inline-flex min-w-0 items-center gap-1 rounded-[5px] px-1.5 py-[1px] text-[10.5px] font-medium"
-                          style={{
-                            background: selected ? "var(--bg-control)" : "var(--bg-subtle)",
-                            color: "var(--ink-secondary)",
-                          }}
-                        >
-                          <OfficeGlyph office={off} className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">{OFFICE_LABELS[off]}</span>
-                        </span>
-                        {hasCross && (
-                          <span
-                            className="inline-flex items-center rounded-[5px] px-1 py-[1px] text-[10px] font-medium"
-                            style={{
-                              background: "var(--uw-gold-soft)",
-                              color: "var(--uw-gold)",
-                            }}
-                            title="Cross-office request"
-                          >
-                            <ArrowsLeftRight weight="duotone" className="h-3 w-3" />
-                          </span>
-                        )}
-                      </div>
-
-                      {rec.review_status === "flagged" ? (
-                        <Flag
-                          weight="duotone"
-                          className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: "var(--human-ink)" }}
-                          aria-label="Flagged"
-                        />
-                      ) : rec.review_status !== "pending" ? (
-                        <CheckCircle
-                          weight="duotone"
-                          className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: "var(--answered-ink)" }}
-                          aria-label={rec.review_status}
-                        />
-                      ) : null}
-                    </div>
-                  </button>
-                );
-              })
+                </span>
+                <span className="mail-row-text">
+                  <span className="mail-row-subject">{rec.subject}</span>
+                  <span className="mail-row-excerpt">{snippet}</span>
+                </span>
+                {(showOffice || showStatus) && <span className="mail-row-routing">
+                  {showOffice && <span className="mail-row-office">{OFFICE_LABELS[office]}</span>}
+                  {showStatus && <span className="mail-row-status"><i aria-hidden="true" style={{ background: status.color }} />{status.label}</span>}
+                </span>}
+                <time className="mail-row-time" dateTime={validDate ? date.toISOString() : undefined}
+                  title={validDate ? date.toLocaleString("en-US") : rec.time}>{displayTime}</time>
+              </button>
+              <button type="button" className="mail-row-more" tabIndex={rec.id === rovingId ? 0 : -1}
+                aria-label={`More actions for ${rec.subject}`} title="More message actions" aria-haspopup="menu"
+                aria-expanded={messageMenu?.id === rec.id && !messageMenu.reader}
+                onFocus={() => setFocusedRowId(rec.id)}
+                onClick={(event) => showMessageMenu(rec.id, event.currentTarget)}>
+                <DotsThree size={18} weight="bold" aria-hidden="true" />
+              </button>
+              </div>
+            );
+          })}
+        </div>
+        {!listError && !loadingList && !visibleItems.length && (
+          <div className="studio-queue-empty">
+            <h2>{mailFilter === "unread" ? "No unread emails" : mailFilter === "unreplied" ? "No unreplied emails" : hasFiltersActive ? "No matching emails" : emptyQueue ? "All caught up" : "No student emails loaded"}</h2>
+            {!emptyQueue && (
+              <p>{mailFilter !== "all" ? "Choose All messages in Filters to see other emails." : hasFiltersActive ? "Try another search or filter." : "Import a batch or simulate an incoming email to get started."}</p>
             )}
+            {officeFilter !== "all" && <button onClick={() => setOfficeFilter("all")}>Show all offices</button>}
           </div>
-        </section>
+        )}
+      </section>
 
-        {/* Responsive Divider between Queue and Reading */}
-        <SplitHandle
-          label="Resize inbox list"
-          onDelta={(dx) => setQueueWidth((w) => clampWidth(w + dx, 240, 360))}
-        />
-        <div
-          className="hidden w-[1px] shrink-0 md:block xl:hidden"
-          style={{ background: "var(--divider)" }}
-        />
-
-        {/* Column 2: Reading pane */}
-        <section
-          aria-label="Reading pane"
-          className={`${
-            narrowPane === "reading"
-              ? "flex"
-              : narrowPane === "queue"
-                ? "hidden md:flex"
-                : "hidden xl:flex"
-          } min-w-0 flex-1 flex-col overflow-hidden`}
-          style={{ background: "var(--pane-paper)" }}
-        >
-          {/* Aligned 52px Reading Toolbar */}
+      {selectedId !== null && (
+      <div className="studio-read-workspace" hidden={narrowPane === "queue"} data-pane={narrowPane}>
+        <div role="group" aria-label="Workspace pane switcher" className="studio-read-switch">
+          <button type="button" aria-pressed={narrowPane === "reading"} onClick={() => setNarrowPane("reading")}>Message</button>
+          <button type="button" aria-pressed={narrowPane === "assistant"} onClick={() => setNarrowPane("assistant")}>Assistant</button>
+        </div>
+        <div className="studio-read-columns">
+        <section aria-label="Reading pane" className="studio-reading-pane">
+          {/* Reading actions */}
           <div
             role="toolbar"
             aria-label="Mail actions"
@@ -1275,27 +1022,23 @@ export function OutlookInboxView({
             <div className="flex min-w-0 items-center gap-1.5">
               <button
                 type="button"
-                disabled={selectedId === null || savingApprove}
-                onClick={() => void handleQuickApprove()}
-                className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium disabled:opacity-40"
-                title="Mark triage review approved (E) — records staff review only; does not send or approve exceptions"
-              >
-                <CheckCircle weight="duotone" className="h-[18px] w-[18px]" style={{ color: "var(--answered-ink)" }} />
-                <span>Approve</span>
-              </button>
-
-              <button
-                type="button"
                 disabled={!activeRecord}
                 ref={replyButtonRef}
                 onClick={focusReplyComposer}
                 aria-expanded={composerExpanded}
                 aria-controls="sandbox-reply"
                 className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium disabled:opacity-40"
-                title="Focus Outlook reply composer"
+                title="Open reply composer"
               >
                 <ArrowBendUpLeft weight="duotone" className="h-[18px] w-[18px]" style={{ color: "var(--uw-purple)" }} />
                 <span>Reply</span>
+              </button>
+
+              <button type="button" className="mail-reader-more" aria-label="More message actions"
+                title="More message actions" aria-haspopup="menu" aria-expanded={!!messageMenu?.reader}
+                disabled={selectedId === null}
+                onClick={(event) => selectedId !== null && showMessageMenu(selectedId, event.currentTarget, true)}>
+                <DotsThree size={18} weight="bold" aria-hidden="true" />
               </button>
 
               {toast && (
@@ -1324,14 +1067,14 @@ export function OutlookInboxView({
               type="button"
               onClick={handleAssistantToolbarClick}
               aria-label={copilotOpen ? "Hide Assistant" : "Show Assistant"}
+              title={copilotOpen ? "Hide Assistant" : "Show Assistant"}
               aria-pressed={copilotOpen}
-              className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium"
+              className="mail-assistant-toggle apple-btn-secondary h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium"
               style={{
                 color: copilotOpen ? "var(--uw-purple)" : "var(--ink-secondary)",
               }}
             >
               <SidebarSimple weight="duotone" className="h-[18px] w-[18px]" />
-              <span>Assistant</span>
             </button>
           </div>
 
@@ -1351,71 +1094,34 @@ export function OutlookInboxView({
               >
                 Select an email to read
               </p>
-              <p className="mt-1 mb-0 max-w-xs text-[12.5px]" style={{ color: "var(--ink-muted)" }}>
-                Husky Assistant drafts policy-grounded replies while personal details stay local.
-              </p>
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {/* Message Metadata Header (shadcn MailDisplay pattern) */}
-              <header
-                className="shrink-0 border-b px-5 py-4 sm:px-6"
-                style={{ borderColor: "var(--divider)" }}
-              >
-                <div className="flex items-start gap-3">
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold text-white"
-                    style={{ background: avatarTone(activeRecord.email_id) }}
-                  >
-                    {initials(displayName(activeRecord.email_id))}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span
-                          className="text-[14px] font-semibold"
-                          style={{ color: "var(--ink-primary)" }}
-                        >
-                          {displayName(activeRecord.email_id)}
-                        </span>
-                        <span
-                          className="truncate text-[12px] select-text"
-                          style={{ color: "var(--ink-muted)" }}
-                        >
-                          &lt;{activeRecord.email_id}&gt;
-                        </span>
-                      </div>
-                      <span
-                        className="font-mono-meta shrink-0 text-[11px]"
-                        style={{ color: "var(--ink-muted)" }}
-                      >
-                        {activeRecord.time}
-                      </span>
-                    </div>
-                    <h2
-                      className="font-display mt-0.5 mb-0 break-words text-[18px] leading-[25px] font-semibold select-text sm:text-[19px]"
-                      style={{ color: "var(--ink-primary)" }}
-                    >
-                      {activeRecord.subject}
-                    </h2>
-                    <div className="mt-2">
-                      <TriageLine record={activeRecord} />
-                    </div>
-                  </div>
-                </div>
-              </header>
-
-              {/* Clean Scrollable Student Email Body */}
               <div
+                key={activeRecord.id}
                 ref={messageContentRef}
                 tabIndex={-1}
                 role="region"
                 aria-label={redactedView ? "Redacted message content" : "Original message content"}
-                className="hhd-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6"
+                className="mail-letter-scroll hhd-scroll min-h-0 flex-1 overflow-y-auto"
               >
-                <div className="max-w-[68ch]">
+                <article className="mail-letter">
+                  <header className="mail-letter-head">
+                    <h2 className="mail-letter-title">{activeRecord.subject}</h2>
+                    <div className="mail-correspondent">
+                      <span aria-hidden="true" className="mail-monogram" style={{ background: avatarTone(activeRecord.email_id) }}>
+                        {initials(displayName(activeRecord.email_id))}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="mail-sender-name">{displayName(activeRecord.email_id)}</div>
+                        <div className="mail-address">{activeRecord.email_id}</div>
+                      </div>
+                      <span className="mail-letter-date">{activeRecord.time}</span>
+                    </div>
+                    <TriageLine record={activeRecord} />
+                  </header>
                   {(!loadingDetail || activeRecord.intake) && (
-                    <div className="mb-4">
+                    <div className="mail-note">
                       <EmailSummary intake={activeRecord.intake} />
                     </div>
                   )}
@@ -1428,7 +1134,7 @@ export function OutlookInboxView({
                     requestHighlights={activeRecord.intake?.request_highlights}
                     loading={loadingDetail && detail?.id !== activeRecord.id}
                   />
-                </div>
+                </article>
               </div>
 
               <div
@@ -1489,18 +1195,26 @@ export function OutlookInboxView({
                     style={{ borderColor: "var(--border-hairline)" }}
                   >
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={!composerText.trim()}
-                        onClick={() => {
-                          setSentNotice(true);
-                          void handleQuickApprove("Sent reply from Outlook.");
-                        }}
-                        className="apple-btn-primary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-semibold disabled:opacity-45"
-                      >
-                        <PaperPlaneTilt weight="duotone" className="h-4 w-4" />
-                        Send
-                      </button>
+                      {apiClient.recordSandboxReply && (
+                        <button
+                          type="button"
+                          disabled={!composerText.trim() || sentNotice}
+                          onClick={() => {
+                            if (selectedId === null) return;
+                            const updated = apiClient.recordSandboxReply?.(selectedId);
+                            if (!updated) return;
+                            drafts.manual.delete(updated.fingerprint);
+                            drafts.assistant.delete(updated.fingerprint);
+                            setItems((rows) => rows.map((row) => row.id === updated.id ? updated : row));
+                            setDetail((current) => current?.id === updated.id ? { ...current, ...updated } : current);
+                            setSentNotice(true);
+                          }}
+                          className="apple-btn-primary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-semibold disabled:opacity-45"
+                        >
+                          <PaperPlaneTilt weight="duotone" className="h-4 w-4" />
+                          Send (demo)
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -1528,7 +1242,7 @@ export function OutlookInboxView({
                               onClick={() => {
                                 const idx = visibleItems.findIndex((r) => r.id === selectedId);
                                 const next = visibleItems[(idx + 1) % visibleItems.length];
-                                if (next) setSelectedId(next.id);
+                                if (next) openEmail(next.id);
                               }}
                               className="cursor-pointer font-medium hover:underline"
                               style={{ color: "var(--uw-purple)" }}
@@ -1537,7 +1251,7 @@ export function OutlookInboxView({
                             </button>
                           )}
                         </span>
-                      ) : (
+                      ) : !apiClient.recordSandboxReply && (
                         "Replies are never sent automatically"
                       )}
                     </span>
@@ -1558,13 +1272,7 @@ export function OutlookInboxView({
 
         {/* Column 3: Docked Husky Assistant */}
         <div
-          className={`h-full min-w-0 shrink-0 flex-col overflow-hidden ${
-            narrowPane === "assistant"
-              ? "flex flex-1 xl:flex-none xl:w-[var(--a-width)]"
-              : copilotOpen
-                ? "hidden xl:flex xl:w-[var(--a-width)]"
-                : "hidden"
-          }`}
+          className="studio-assist-pane" data-open={copilotOpen || undefined}
           style={{ ["--a-width" as string]: `${assistantWidth}px` }}
         >
           {narrowPane === "assistant" && activeRecord && (
@@ -1579,17 +1287,19 @@ export function OutlookInboxView({
               theme={theme}
               onToggleTheme={onToggleTheme}
               hydratedRecord={hydratedRecord}
+              editedDrafts={drafts.assistant}
               onRecordMutated={handleRecordMutated}
               liveComposerText={composerExpanded ? composerText : null}
               compactHeader
               hasReadingPane
               contextPanel={copilotContextSlot}
               contextCount={senderTimeline.length + reviewActions.length}
-              requestedTab={requestedCopilotTab}
             />
           </div>
         </div>
+        </div>
       </div>
+      )}
 
       {historyOpen && (
         <HistorySummaryDialog
@@ -1600,6 +1310,24 @@ export function OutlookInboxView({
           }}
         />
       )}
+      {messageMenu && menuRecord && (
+        <MessageActionsMenu target={messageMenu} unread={apiClient.setEmailUnread ? menuRecord.unread : undefined}
+          onClose={closeMessageMenu}
+          onReply={() => { closeMessageMenu(false); replyToMessage(menuRecord.id); }}
+          onToggleRead={() => {
+            setReadStatus(menuRecord.id, !menuRecord.unread);
+            if (messageMenu.reader) {
+              closeMessageMenu(false);
+              backToInbox();
+            } else {
+              closeMessageMenu(true);
+            }
+          }}
+          onReview={() => { closeMessageMenu(true); void handleQuickApprove("Marked as reviewed."); }}
+          reviewDisabled={savingApprove || menuRecord.review_status === "approved"}
+        />
+      )}
+
       <BatchImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}

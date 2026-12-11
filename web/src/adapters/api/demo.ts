@@ -1,6 +1,7 @@
 import { emailBody, formatEmailReply } from "../../lib/emailFormatting";
 import { SAMPLE_EMAILS, SAMPLE_POLICIES, sampleIntake, type DemoPolicy } from "../../data/sampleEmails";
-import { isNonEnglish, safeExternalUrl } from "../../lib/utils";
+import { isNonEnglish, readLocalStorage, safeExternalUrl, writeLocalStorage } from "../../lib/utils";
+import { newestReceivedFirst } from "../../lib/receivedTime";
 import {
   effectiveDecision,
   effectiveOffice,
@@ -387,11 +388,12 @@ export class DemoFixtureClient implements CopilotApiClient {
   private readonly policies: PolicyRecord[];
   private readonly latencyMs: number;
   private seeded = false;
+  private lastSeedId = 0;
   private policyVersion = 1;
   private nextId = 1;
   private nextActionId = 1;
 
-  constructor(latencyMs = 0) {
+  constructor(latencyMs = 0, private readonly persistFixtureMailState = false) {
     this.latencyMs = latencyMs;
     this.policies = SAMPLE_POLICIES.map((p) => ({ ...p }));
   }
@@ -402,7 +404,7 @@ export class DemoFixtureClient implements CopilotApiClient {
       return;
     }
     this.seeded = true;
-    // Seed chronologically (featured Maya Chen last) so desc sort surfaces her cross-office email first.
+    // Keep numeric sample IDs stable across browser sessions.
     for (const sample of [...SAMPLE_EMAILS].reverse()) {
       const email: ActiveEmail = {
         time: sample.time,
@@ -414,6 +416,12 @@ export class DemoFixtureClient implements CopilotApiClient {
       if (this.records.has(key)) continue;
       const id = this.nextId++;
       const record = classifyDemoEmail(email, id);
+      this.lastSeedId = id;
+      const saved = this.persistFixtureMailState ? readLocalStorage(`hhd_seed_v1_unread_${id}`, "") : "";
+      record.unread = saved === "1" || (saved !== "0" && !!sample.unread);
+      record.reply_recorded_at = this.persistFixtureMailState
+        ? readLocalStorage(`hhd_seed_v1_replied_${id}`, "") || null
+        : null;
       this.records.set(key, record);
       this.byId.set(id, record);
     }
@@ -475,8 +483,11 @@ export class DemoFixtureClient implements CopilotApiClient {
       throw new DOMException("Aborted", "AbortError");
     }
 
-    const id = existing ? existing.id : this.nextId++;
+    const current = this.records.get(key);
+    const id = current?.id ?? this.nextId++;
     const fresh = classifyDemoEmail(req, id);
+    fresh.unread = current?.unread ?? true;
+    fresh.reply_recorded_at = current?.reply_recorded_at ?? null;
     fresh.policy_version = this.policyVersion;
     fresh.fingerprint = `${key}#v${this.policyVersion}`;
     if (req.include_native_summary) {
@@ -590,9 +601,30 @@ export class DemoFixtureClient implements CopilotApiClient {
     return Array.from(this.byId.values()).sort((a, b) => b.id - a.id);
   }
 
+  recordSandboxReply(recordId: number): EmailRecord | undefined {
+    const record = this.byId.get(recordId);
+    if (!record) return undefined;
+    record.reply_recorded_at = new Date().toISOString();
+    if (this.persistFixtureMailState && recordId <= this.lastSeedId) {
+      writeLocalStorage(`hhd_seed_v1_replied_${recordId}`, record.reply_recorded_at);
+    }
+    return { ...record };
+  }
+
+  setEmailUnread(recordId: number, unread: boolean): void {
+    const record = this.byId.get(recordId);
+    if (!record) return;
+    record.unread = unread;
+    // Only the built-in mailbox survives a page reload. Store opaque sample IDs and flags.
+    if (this.persistFixtureMailState && recordId <= this.lastSeedId) {
+      writeLocalStorage(`hhd_seed_v1_unread_${recordId}`, unread ? "1" : "0");
+    }
+  }
+
   async listEmails(params: ListEmailsParams = {}, signal?: AbortSignal): Promise<EmailListResponse> {
     await this.delay(signal);
-    const all = this.allRecordsDesc();
+    this.ensureSeeded();
+    const all = Array.from(this.byId.values()).sort(newestReceivedFirst);
     const isCross = (r: EmailRecord) => r.escalation_brief.secondary_offices.length > 0;
     const counts = {
       all: all.length,

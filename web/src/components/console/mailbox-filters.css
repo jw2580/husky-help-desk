@@ -1,0 +1,19 @@
+.mail-filter-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-bottom:8px; }
+.mail-filter-count { color:var(--ink-muted); font-size:12px; }
+.mail-filter-wrap { position:relative; flex:0 1 auto; min-width:0; }
+.mail-filter-trigger { display:flex; align-items:center; gap:6px; max-width:100%; min-height:32px; padding:0 9px; border-radius:7px; font-size:12px; font-weight:550; color:var(--ink-secondary); cursor:pointer; }
+.mail-filter-trigger svg { flex:none; }
+.mail-filter-trigger span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.mail-filter-trigger:hover,.mail-filter-trigger[aria-expanded="true"] { background:var(--bg-hover); }
+.mail-filter-trigger[data-active="true"] { color:var(--accent); background:var(--accent-soft); }
+.mail-filter-popover { position:absolute; z-index:12; top:calc(100% + 3px); right:0; width:min(246px,calc(100vw - 40px)); max-height:65dvh; overflow:auto; padding:15px; border:1px solid var(--divider); border-radius:11px; background:var(--island-elevated); box-shadow:0 7px 26px rgb(14 22 35 / 13%); }
+.mail-filter-heading { display:flex; align-items:center; justify-content:space-between; color:var(--ink-primary); font-size:14px; }
+.mail-filter-heading button { display:grid; place-items:center; width:30px; height:30px; border-radius:6px; cursor:pointer; color:var(--ink-muted); }
+.mail-filter-heading button:hover { background:var(--bg-hover); }
+.mail-filter-popover label { display:flex; flex-direction:column; gap:5px; margin-top:10px; font-size:12px; font-weight:550; color:var(--ink-secondary); }
+.mail-filter-popover select { height:35px; width:100%; padding:0 7px; border:1px solid var(--divider); border-radius:6px; color:var(--ink-primary); background:var(--pane-paper); font:inherit; }
+.mail-filter-popover label.mail-filter-queue { display:none; }
+.mail-filter-clear { margin:11px 0 0; min-height:30px; font-size:12px; cursor:pointer; color:var(--accent); }
+@media (max-width:899px) { .mail-filter-popover label.mail-filter-queue { display:flex; } }
+@media (max-width:680px) { .mail-filter-bar { padding-bottom:5px; } .mail-filter-trigger { max-width:48vw; min-height:40px; } }
+@media (pointer:coarse) { .mail-filter-trigger,.mail-filter-popover select,.mail-filter-clear { min-height:44px; } .mail-filter-heading button { width:44px; height:44px; } }

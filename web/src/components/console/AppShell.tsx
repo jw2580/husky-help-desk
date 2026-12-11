@@ -4,6 +4,11 @@ import {
   BookOpenText,
   IconContext,
   MagnifyingGlass,
+  Lightning,
+  CheckCircle,
+  Flag,
+  ShieldCheck,
+  ArrowsLeftRight,
   Moon,
   Sun,
   Tray,
@@ -12,7 +17,6 @@ import { DemoFixtureClient } from "../../adapters/api/demo";
 import { DEFAULT_API_BASE_URL, HttpCopilotClient } from "../../adapters/api/http";
 import type { CopilotApiClient } from "../../adapters/api/types";
 import { readLocalStorage, writeLocalStorage } from "../../lib/utils";
-import { HuskyBgSketch } from "../brand/HuskyIllustrations";
 import { HuskyAppIcon } from "../brand/HuskyMark";
 import { CommandPalette, type PaletteCommand } from "./CommandPalette";
 import { OutlookInboxView, type QueueTab } from "./OutlookInboxView";
@@ -32,6 +36,10 @@ function resolveInitialApiMode(): "http" | "demo" {
   return readLocalStorage("hhd_api_mode", "demo") === "http" ? "http" : "demo";
 }
 
+function createMailSession(client: CopilotApiClient, revision: number) {
+  return { client, revision, manual: new Map<string, string>(), assistant: new Map<string, string>() };
+}
+
 export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
   const [view, setView] = useState<"inbox" | "policies">(() => {
     const entry = initialView ?? new URLSearchParams(window.location.search).get("view");
@@ -39,6 +47,15 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
   });
   const [queueTab, setQueueTab] = useState<QueueTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const resetMailSearch = useCallback(() => setSearchQuery(""), []);
+  const [overviewRequest, setOverviewRequest] = useState(0);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (view === "policies") url.searchParams.set("view", view);
+    else url.searchParams.delete("view");
+    window.history.replaceState(null, "", url);
+  }, [view]);
   const [copilotOpen, setCopilotOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
@@ -59,10 +76,14 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
 
   const localClient = useMemo(
     () =>
-      apiMode === "demo" ? new DemoFixtureClient(420) : new HttpCopilotClient(apiBaseUrl),
+      apiMode === "demo" ? new DemoFixtureClient(420, true) : new HttpCopilotClient(apiBaseUrl),
     [apiMode, apiBaseUrl],
   );
   const apiClient = clientOverride ?? localClient;
+  const [mailSession, setMailSession] = useState(() => createMailSession(apiClient, 0));
+  if (mailSession.client !== apiClient) {
+    setMailSession(createMailSession(apiClient, mailSession.revision + 1));
+  }
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -105,10 +126,22 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
     [],
   );
 
-  const switchView = (next: "inbox" | "policies") => {
+  const showQueue = useCallback((queue: QueueTab) => {
+    setView("inbox");
+    setQueueTab(queue);
+    setSearchQuery("");
+    setOverviewRequest((n) => n + 1);
+  }, []);
+
+  const switchView = useCallback((next: "inbox" | "policies") => {
+    if (next === "inbox") {
+      showQueue("all");
+      return;
+    }
     setView(next);
     setSearchQuery("");
-  };
+    setOverviewRequest((n) => n + 1);
+  }, [showQueue]);
 
   const commands = useMemo<PaletteCommand[]>(
     () => [
@@ -131,40 +164,28 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
         group: "Queue",
         label: "Filter: Needs Action",
         keywords: "human escalations",
-        onSelect: () => {
-          setQueueTab("needs_action");
-          setView("inbox");
-        },
+        onSelect: () => showQueue("needs_action"),
       },
       {
         id: "q-refused",
         group: "Queue",
         label: "Filter: Security Refused",
         keywords: "privacy probe blocked",
-        onSelect: () => {
-          setQueueTab("refused");
-          setView("inbox");
-        },
+        onSelect: () => showQueue("refused"),
       },
       {
         id: "q-answered",
         group: "Queue",
-        label: "Filter: Auto-Handled",
+        label: "Filter: Draft ready",
         keywords: "answered policy",
-        onSelect: () => {
-          setQueueTab("answered");
-          setView("inbox");
-        },
+        onSelect: () => showQueue("answered"),
       },
       {
         id: "q-cross",
         group: "Queue",
         label: "Filter: Cross-Office",
         keywords: "secondary offices iss registrar",
-        onSelect: () => {
-          setQueueTab("cross_office");
-          setView("inbox");
-        },
+        onSelect: () => showQueue("cross_office"),
       },
       {
         id: "act-new",
@@ -215,129 +236,64 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
           ]
         : []),
     ],
-    [copilotOpen, theme, apiMode, clientOverride, toggleTheme],
+    [copilotOpen, theme, apiMode, clientOverride, toggleTheme, showQueue, switchView],
   );
 
   const searchPlaceholder = view === "inbox" ? "Search mail" : "Search official policies";
 
-  const navItems: Array<{
-    id: "inbox" | "policies";
-    label: string;
-    renderIcon: () => React.ReactNode;
-  }> = [
-    {
-      id: "inbox",
-      label: "Mail",
-      renderIcon: () => <Tray weight="duotone" className="h-[18px] w-[18px] shrink-0" />,
-    },
-    {
-      id: "policies",
-      label: "Policies",
-      renderIcon: () => <BookOpenText weight="duotone" className="h-[18px] w-[18px] shrink-0" />,
-    },
-  ];
+  const queues = [
+    { id: "needs_action", label: "Needs action", Icon: Flag },
+    { id: "answered", label: "Draft ready", Icon: CheckCircle },
+    { id: "refused", label: "Security refused", Icon: ShieldCheck },
+    { id: "cross_office", label: "Cross-office", Icon: ArrowsLeftRight },
+  ] as const;
+
+  const search = (
+    <div className="studio-search">
+      <MagnifyingGlass aria-hidden="true" size={17} />
+      <input type="search" aria-label="Search workspace" value={searchQuery}
+        onChange={(event) => setSearchQuery(event.target.value)} placeholder={searchPlaceholder} />
+    </div>
+  );
 
   return (
-    <IconContext.Provider value={{ weight: "duotone", size: 20 }}>
+    <IconContext.Provider value={{ weight: "regular", size: 20 }}>
       <MotionConfig reducedMotion="user">
-        {/* Warm Archival Desk Canvas with Gray-Purple Husky Sketch Backdrop */}
-        <div
-          className="relative flex h-screen w-full flex-col overflow-hidden p-1.5 sm:p-2.5 lg:p-3.5"
-          style={{ background: "var(--canvas-backdrop)", color: "var(--ink-primary)" }}
-        >
-          <HuskyBgSketch theme={theme} />
-
-          {/* Unified Connected Application Frame (Missive + shadcn Mail discipline) */}
-          <div
-            className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[12px] border sm:rounded-[14px]"
-            style={{
-              background: "var(--shell-surface)",
-              borderColor: "var(--divider)",
-              boxShadow: "var(--shadow-island)",
-            }}
-          >
-            {/* Unified 52px Application Chrome Bar */}
-            <header
-              className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 lg:h-[52px] lg:flex-nowrap lg:gap-3.5 lg:px-4 lg:py-0"
-              style={{
-                background: "var(--pane-sidebar)",
-                borderColor: "var(--divider)",
-              }}
-            >
-              {/* Brand Mark (Order 1) */}
-              <div className="order-1 flex shrink-0 items-center gap-2.5">
-                <HuskyAppIcon className="h-8 w-8" />
-                <div>
-                  <div
-                    className="font-display text-[14px] font-bold leading-tight"
-                    style={{ color: "var(--ink-primary)" }}
-                  >
-                    Husky Mail
-                  </div>
-                  <div
-                    className="hidden text-[10.5px] font-medium leading-tight sm:block"
-                    style={{ color: "var(--ink-muted)" }}
-                  >
-                    UW Policy Copilot
-                  </div>
-                </div>
-              </div>
-
-              {/* Navigation & Search (Order 2 on lg+, wraps cleanly on narrow screens) */}
-              <div className="order-3 flex w-full min-w-0 flex-wrap items-center gap-2 lg:order-2 lg:flex-1 lg:flex-nowrap lg:justify-between lg:gap-3">
-                <nav
-                  aria-label="Primary navigation"
-                  className="apple-recessed-well inline-flex max-w-full items-center overflow-x-auto rounded-[9px] p-[2.5px]"
-                >
-                  {navItems.map((item) => {
-                    const active = view === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-label={item.label}
-                        aria-current={active ? "page" : undefined}
-                        onClick={() => switchView(item.id)}
-                        className="inline-flex h-[28px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] transition-colors sm:px-3 sm:text-[12.5px]"
-                        style={{
-                          background: active ? "var(--bg-selected)" : undefined,
-                          color: active ? "var(--uw-purple)" : "var(--ink-secondary)",
-                          fontWeight: active ? 600 : 500,
-                          boxShadow: active ? "var(--shadow-segmented-pill)" : "none",
-                        }}
-                      >
-                        {item.renderIcon()}
-                        <span className="whitespace-nowrap">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
-
-                <div className="apple-recessed-well apple-intel-focus flex h-[32px] w-full min-w-0 basis-full items-center gap-2 rounded-[8px] px-3 text-[13px] sm:w-auto sm:basis-0 sm:flex-1 lg:max-w-[340px]">
-                  <button
-                    type="button"
-                    onClick={() => setPaletteOpen(true)}
-                    aria-label="Open command palette"
-                    aria-haspopup="dialog"
-                    title="Open command palette (⌘K / Ctrl+K)"
-                    className="-ms-1.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]"
-                  >
-                    <MagnifyingGlass weight="duotone" className="h-4 w-4" />
+        <div className="studio-shell">
+          <aside className="studio-sidebar">
+            <div className="studio-brand">
+              <HuskyAppIcon className="studio-brand-icon" />
+              <span className="max-[380px]:sr-only">Husky Mail</span>
+            </div>
+            <nav aria-label="Primary navigation" className="studio-nav">
+              <button type="button" aria-label="Mail"
+                aria-current={view === "inbox" && queueTab === "all" ? "page" : undefined}
+                onClick={() => switchView("inbox")}>
+                <Tray size={17} aria-hidden="true" /><span>Mail</span>
+              </button>
+              <button type="button" aria-label="Policies"
+                aria-current={view === "policies" ? "page" : undefined}
+                onClick={() => switchView("policies")}>
+                <BookOpenText size={17} aria-hidden="true" /><span>Policies</span>
+              </button>
+            </nav>
+            <div className="studio-queues">
+              <h2 id="studio-queues-title">Queues</h2>
+              <nav aria-labelledby="studio-queues-title">
+                {queues.map(({ id, label, Icon }) => (
+                  <button key={id} type="button"
+                    aria-current={view === "inbox" && queueTab === id ? "page" : undefined}
+                    onClick={() => showQueue(id)}>
+                    <Icon size={16} aria-hidden="true" /><span>{label}</span>
                   </button>
-                  <input
-                    type="search"
-                    aria-label="Search workspace"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={searchPlaceholder}
-                    className="w-full min-w-0 border-0 bg-transparent text-[13px] outline-none placeholder:opacity-65"
-                    style={{ color: "var(--ink-primary)" }}
-                  />
-                </div>
-              </div>
-
-              {/* Utilities (Order 2 on mobile, Order 3 on lg+) */}
-              <div className="order-2 flex shrink-0 items-center gap-1.5 lg:order-3 lg:gap-2">
+                ))}
+              </nav>
+            </div>
+            <div className="studio-utilities">
+              <button type="button" className="studio-theme" title="Workspace commands"
+                aria-label="Open command palette" aria-haspopup="dialog" onClick={() => setPaletteOpen(true)}>
+                <Lightning size={17} aria-hidden="true" /><span>Commands</span>
+              </button>
                 {!clientOverride && (
                   <div ref={modePopoverRef} className="relative">
                     <button
@@ -360,7 +316,7 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
                       <div
                         role="dialog"
                         aria-label="Connection settings"
-                        className="apple-glass-popover absolute top-10 right-0 z-40 w-64 rounded-[12px] p-3.5"
+                        className="studio-connection apple-glass-popover absolute bottom-10 left-0 z-40 w-64 rounded-[12px] p-3.5"
                         style={{ color: "var(--ink-primary)" }}
                       >
                         <div className="font-display mb-2.5 text-[12.5px] font-semibold">
@@ -424,26 +380,27 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
                   type="button"
                   aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
                   onClick={toggleTheme}
-                  className="apple-btn-secondary inline-flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[8px]"
+                  className="studio-theme"
                   title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
                 >
-                  {theme === "light" ? (
-                    <Moon weight="duotone" className="h-[18px] w-[18px]" />
-                  ) : (
-                    <Sun weight="duotone" className="h-[18px] w-[18px]" />
-                  )}
+                  {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
+                  <span>{theme === "light" ? "Dark mode" : "Light mode"}</span>
                 </button>
               </div>
-            </header>
+          </aside>
 
-            {/* Flush Connected Multi-Pane Body */}
-            <main className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          <main className="studio-main">
               {view === "inbox" && (
                 <OutlookInboxView
+                  key={mailSession.revision}
+                  drafts={mailSession}
+                  onResetSearch={resetMailSearch}
                   apiClient={apiClient}
                   theme={theme}
                   onToggleTheme={toggleTheme}
                   searchQuery={searchQuery}
+                  workspaceSearch={search}
+                  overviewRequest={overviewRequest}
                   queueTab={queueTab}
                   onChangeQueueTab={setQueueTab}
                   copilotOpen={copilotOpen}
@@ -455,12 +412,13 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
               )}
               {view === "policies" && (
                 <PoliciesView
+                  workspaceSearch={search}
+                  overviewRequest={overviewRequest}
                   apiClient={apiClient}
                   searchQuery={searchQuery}
                 />
               )}
-            </main>
-          </div>
+          </main>
 
           <CommandPalette open={paletteOpen} commands={commands} onClose={closePalette} />
         </div>

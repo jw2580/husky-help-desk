@@ -129,18 +129,39 @@ describe("useCopilot controller (AC-M2-03, 04, 07, 08, 09, 10, 11)", () => {
     }
   });
 
-  it("preserves a staff final reply and subsequent edits", async () => {
-    const adapter = new MockInboxAdapter(makeEmail("Fee"));
+  it("restores a staff final reply and local edits after returning to an email", async () => {
+    const email = makeEmail("Fee");
+    const adapter = new MockInboxAdapter(email);
     const client = makeClient({ analyzeEmail: vi.fn().mockImplementation(async req =>
       makeRecord(req, { final_reply: "Hello, my edited reply. Regards, Staff." })) });
-    const { result } = renderHook(() => useCopilot(adapter, client));
+    const editedDrafts = new Map<string, string>();
+    const { result } = renderHook(() => useCopilot(adapter, client, 650, { editedDrafts }));
     await act(async () => { await Promise.resolve(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(650); });
     expect(result.current.draftText).toBe("Hello, my edited reply. Regards, Staff.");
     act(() => result.current.setDraftText("A new edit."));
+    await act(async () => { adapter.setActiveEmail(null); });
+    await act(async () => { adapter.setActiveEmail(email); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
     expect(result.current.draftText).toBe("A new edit.");
+    expect(result.current.draftDirty).toBe(true);
     act(() => result.current.resetDraft());
     expect(result.current.draftText).toBe("Hi,\n\nReply for Fee.\n\nBest wishes,\nHusky Help Desk");
+  });
+
+  it("keeps a newly selected email when the adapter finishes an older initial read", async () => {
+    const adapter = new MockInboxAdapter(null);
+    const selected = makeEmail("Current student inquiry");
+    let finishInitialRead!: (value: ActiveEmail | null) => void;
+    vi.spyOn(adapter, "readActiveEmail").mockImplementation(
+      () => new Promise((resolve) => { finishInitialRead = resolve; }),
+    );
+    const client = makeClient();
+    const { result } = renderHook(() => useCopilot(adapter, client));
+
+    await act(async () => { adapter.setActiveEmail(selected); });
+    await act(async () => { finishInitialRead(null); });
+    expect(result.current.activeEmail).toEqual(selected);
   });
 
   it("debounces rapid email switches across 3 emails and only analyzes the final one (AC-M2-03)", async () => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError, type CopilotApiClient } from "../adapters/api/types";
 import type { InsertResult, MailPageAdapter } from "../adapters/mail/types";
+import { EMAIL_CLOSING, formatEmailReply } from "../lib/emailFormatting";
 import { copyToClipboard, isAbortError, isNonEnglish } from "../lib/utils";
 import {
   emailClientKey,
@@ -74,7 +75,12 @@ export function formatInsertText(
   if (!dualLanguage || !record?.native_summary) return base;
   const { language, summary, disclaimer } = record.native_summary;
   if (!summary.trim() || !isNonEnglish(language)) return base;
-  return `${base}\n\n---\n${language} Summary (${disclaimer}):\n${summary.trim()}`;
+  const summaryBlock = `---\n${language} Summary (${disclaimer}):\n${summary.trim()}`;
+  if (base.endsWith(`\n\n${EMAIL_CLOSING}`)) {
+    const body = base.slice(0, -EMAIL_CLOSING.length).trimEnd();
+    return `${body}\n\n${summaryBlock}\n\n${EMAIL_CLOSING}`;
+  }
+  return `${base}\n\n${summaryBlock}`;
 }
 
 export function useCopilot(
@@ -205,7 +211,7 @@ export function useCopilot(
         }
         setRecord(analyzed);
         if (!opts.preserveDraft) {
-          const initialDraft = analyzed.final_reply ?? analyzed.reply;
+          const initialDraft = analyzed.final_reply ?? formatEmailReply(analyzed.reply);
           setDraftTextState(initialDraft);
           draftTextRef.current = initialDraft;
           setDraftDirty(false);
@@ -281,7 +287,7 @@ export function useCopilot(
     const hydrated = hydratedRef.current;
     if (hydrated && emailClientKey(hydrated) === activeEmailKey) {
       setRecord(hydrated);
-      const initialDraft = hydrated.final_reply ?? hydrated.reply;
+      const initialDraft = hydrated.final_reply ?? formatEmailReply(hydrated.reply);
       setDraftTextState(initialDraft);
       draftTextRef.current = initialDraft;
       setPhase("ready");
@@ -312,7 +318,7 @@ export function useCopilot(
     if (emailClientKey(hydratedRecord) !== activeKey) return;
     setRecord((prev) => {
       if (!prev) {
-        const initialDraft = hydratedRecord.final_reply ?? hydratedRecord.reply;
+        const initialDraft = hydratedRecord.final_reply ?? formatEmailReply(hydratedRecord.reply);
         setDraftTextState(initialDraft);
         draftTextRef.current = initialDraft;
         setPhase("ready");
@@ -396,8 +402,8 @@ export function useCopilot(
 
   const resetDraft = useCallback(() => {
     if (!record) return;
-    draftTextRef.current = record.reply;
-    setDraftTextState(record.reply);
+    draftTextRef.current = formatEmailReply(record.reply);
+    setDraftTextState(formatEmailReply(record.reply));
     setDraftDirty(false);
     if (preSendResultRef.current !== null) {
       setPreSendStale(true);

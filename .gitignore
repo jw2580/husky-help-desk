@@ -10,3 +10,6 @@ node_modules/
 # Local live-model regression set (unit tests under tests/test_*.py are tracked and run in CI).
 /validate_workflow.py
 /data/regression_testing.json
+
+# Local Python environment
+.venv/

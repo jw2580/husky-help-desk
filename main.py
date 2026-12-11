@@ -17,6 +17,7 @@ from httpx import TransportError
 
 from llm.copilot import grounded_chat_answer, partition_checked_claims, verified_policies
 from llm.details import extract
+from llm.email_formatting import format_email_reply
 from llm.fact_check import check_answer
 from llm.history_summary import HistorySummaryUnavailable, read_batch_history_summary
 from llm.language import to_english
@@ -168,6 +169,9 @@ def analyze_question(message, *, policies=None, interactive=False):
         return result, context
     except (ValueError, ConnectionError, ollama.ResponseError, TransportError):
         return fallback_result(result, stage, private_request=private_request), context
+    finally:
+        # All return paths share the same email greeting and signature.
+        result["reply"] = format_email_reply(result["reply"])
 
 
 def handle_question(message):

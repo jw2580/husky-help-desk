@@ -104,6 +104,45 @@ describe("useCopilot controller (AC-M2-03, 04, 07, 08, 09, 10, 11)", () => {
     vi.useRealTimers();
   });
 
+  it("loads a formatted draft and inserts or copies the same text", async () => {
+    const adapter = new MockInboxAdapter(makeEmail("Fee"));
+    const insert = vi.spyOn(adapter, "insertReplyDraft");
+    const client = makeClient();
+    const { result } = renderHook(() => useCopilot(adapter, client));
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+    const expected = "Hi,\n\nReply for Fee.\n\nBest wishes,\nHusky Help Desk";
+    expect(result.current.draftText).toBe(expected);
+    await act(async () => { await result.current.insertDraft(); });
+    expect(insert).toHaveBeenCalledWith(expected);
+
+    insert.mockResolvedValue({ ok: false, method: "failed" });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      await act(async () => { await result.current.insertDraft(); });
+      expect(writeText).toHaveBeenCalledWith(expected);
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  it("preserves a staff final reply and subsequent edits", async () => {
+    const adapter = new MockInboxAdapter(makeEmail("Fee"));
+    const client = makeClient({ analyzeEmail: vi.fn().mockImplementation(async req =>
+      makeRecord(req, { final_reply: "Hello, my edited reply. Regards, Staff." })) });
+    const { result } = renderHook(() => useCopilot(adapter, client));
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+    expect(result.current.draftText).toBe("Hello, my edited reply. Regards, Staff.");
+    act(() => result.current.setDraftText("A new edit."));
+    expect(result.current.draftText).toBe("A new edit.");
+    act(() => result.current.resetDraft());
+    expect(result.current.draftText).toBe("Hi,\n\nReply for Fee.\n\nBest wishes,\nHusky Help Desk");
+  });
+
   it("debounces rapid email switches across 3 emails and only analyzes the final one (AC-M2-03)", async () => {
     const adapter = new MockInboxAdapter(makeEmail("First"));
     const client = makeClient();

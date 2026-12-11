@@ -140,6 +140,18 @@ class WorkflowTests(unittest.TestCase):
         self.extract = self.stack.enter_context(patch.object(main, "extract", return_value={
             "deadlines": [], "fees": ["$13"], "required_documents": []}))
 
+    def test_all_reply_outcomes_use_the_standard_email_template(self):
+        for decision in ("answered", "human", "refused"):
+            with self.subTest(decision=decision):
+                self.decision.return_value = decision
+                result = main.handle_question("Question")
+                self.assertTrue(result["reply"].startswith("Hi,\n\n"))
+                self.assertTrue(result["reply"].endswith("\n\nBest wishes,\nHusky Help Desk"))
+        self.translation.side_effect = ConnectionError("offline")
+        result = main.handle_question("Question")
+        self.assertTrue(result["reply"].startswith("Hi,\n\n"))
+        self.assertTrue(result["reply"].endswith("\n\nBest wishes,\nHusky Help Desk"))
+
     def test_supported_reply(self):
         result = main.handle_question("Question")
         self.assertEqual(result["decision"], "answered")

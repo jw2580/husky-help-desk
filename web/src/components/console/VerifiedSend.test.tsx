@@ -58,8 +58,10 @@ it("requires supported verification of the current draft, disables on edits and 
   expect(sendSpy).not.toHaveBeenCalled();
   await user.click(send);
   expect(sendSpy).toHaveBeenCalledTimes(1);
-  expect(await screen.findByText("Reply recorded (sandbox)")).toBeVisible();
+  expect(screen.queryByText("Reply recorded (sandbox)")).not.toBeInTheDocument();
   expect(send).toBeDisabled();
+  expect(screen.getByRole("listbox", { name: "Inbox messages" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Reading pane" })).toBeNull();
   await user.click(send);
   expect(sendSpy).toHaveBeenCalledTimes(1);
 });

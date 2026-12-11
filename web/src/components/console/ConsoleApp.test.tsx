@@ -76,7 +76,7 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     await user.click(await screen.findByRole("button", { name: /Verify Draft/i }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Send" }));
-    await user.click(screen.getByRole("button", { name: "Back to inbox" }));
+    expect(screen.queryByRole("region", { name: "Reading pane" })).toBeNull();
     expect(list.queryByRole("option", { name: subject })).toBeNull();
     await filterMail(user, "Filter messages", "all");
     expect(list.getAllByRole("option").map((row) => row.dataset.mailId)).toEqual(originalIds);
@@ -651,7 +651,8 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     const send = screen.getByRole("button", { name: "Send" });
     await waitFor(() => expect(send).toBeEnabled());
     await user.click(send);
-    expect(await screen.findByText("Reply recorded (sandbox)")).toBeVisible();
+    expect(screen.queryByText("Reply recorded (sandbox)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Reading pane" })).toBeNull();
     expect(send).toBeDisabled();
   });
 

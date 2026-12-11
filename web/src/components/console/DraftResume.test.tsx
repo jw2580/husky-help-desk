@@ -32,7 +32,7 @@ it("restores unfinished right-side drafts only to their original email and clear
   const send = screen.getByRole("button", { name: "Send" });
   await waitFor(() => expect(send).toBeEnabled());
   await user.click(send);
-  await back();
+  expect(screen.queryByRole("region", { name: "Reading pane" })).toBeNull();
   await select(sophie);
   await back();
   expect(await select(transcript)).not.toHaveValue(edited);

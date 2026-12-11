@@ -1127,7 +1127,7 @@ export function OutlookInboxView({
                 setItems(rows => rows.map(row => row.id === updated.id ? updated : row));
                 setDetail(current => current?.id === updated.id ? { ...current, ...updated } : current);
                 setSentNotice(true);
-                setToast("Reply recorded (sandbox)");
+                backToInbox();
                 return true;
               } : undefined}
               compactHeader

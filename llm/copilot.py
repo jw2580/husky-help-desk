@@ -259,8 +259,9 @@ def answer_followup(
     if decision == "refused":
         return refused_followup()
     referral = "An office staff member will help you with this question."
+    policy_limit = "The available UW policies do not fully answer this question. " + referral
     if decision == "human":
-        return {"decision": "human", "answer": referral, "policies": [], "left_out": []}
+        return {"decision": "human", "answer": policy_limit, "policies": [], "left_out": []}
 
     combined_question = (
         f"Original email context:\n{redacted_email}\n\nStaff follow-up question:\n{safe_followup}"
@@ -279,7 +280,6 @@ def answer_followup(
 
     verified = verified_policies(selected, supported)
     needs_human = draft["needs_human"] or bool(left_out) or not verified
-    policy_limit = "The available UW policies do not fully answer this question. " + referral
     answer = referral if verified else policy_limit
     cited = []
     if verified:

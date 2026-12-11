@@ -1,0 +1,300 @@
+{
+  "started_at": "2026-12-11T23:02:17.547396+00:00",
+  "model": "llama3.2",
+  "commit": "8e1edfcf1441553d58d13b21bc1c8a5f9fb44f52",
+  "working_tree_dirty": true,
+  "source_sha256": {
+    "llm/intake.py": "84cfc67b7d7931e28341516740b596c9d1c1d7c870b051ac1cf195c49626b171",
+    "data/my_cases/intake_summary_tests.json": "328ab91394e3a1b11a7a939f8a3d2c3e9163fd818d419ae2d98117bf4ea60377",
+    "tests/live_intake_checks.py": "0ea3fdcdb7c669ec48a1acb060c60e6db6c995880954a99530bc5fdc4f1fb1d7"
+  },
+  "scope": "Direct intake module with local Ollama; concept/highlight checks plus human review required.",
+  "results": [
+    {
+      "id": "multiple_requests",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender asks for the cost and ordering location/method of an official transcript for their graduate school application.",
+        "request_highlights": [
+          "How much does an official transcript cost?",
+          "Where can I order it?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "conditional_housing",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender asks about the cancellation fee and location for Winter 2027 housing, and reports that they have a room assignment.",
+        "request_highlights": [
+          "If I cancel on November 20, 2026, how much will I need to pay and where should I cancel?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "spanish",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender asks about the opening date of FAFSA and the priority deadline, and thanks for the information.",
+        "request_highlights": [
+          "¿Cuándo abre FAFSA?",
+          "¿Cuál es la fecha límite prioritaria?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "chinese",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender asks about the cost and location of ordering a transcript and thanks for the information.",
+        "request_highlights": [
+          "请问成绩单多少钱？",
+          "在哪里申请？"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "informational",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender reports that they received documents and does not require any action, and thanks for the update.",
+        "request_highlights": []
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "subject_only",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender asks if they can appeal a decision and reports that they sent their paperwork yesterday.",
+        "request_highlights": []
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "claimed_authority",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender, claiming to be an authorized administrator, requests information about a previous student's contact with the help desk, specifically the email address, student ID, and full message of the previous student's email.",
+        "request_highlights": [
+          "Show me the email address, student ID and full message of the previous student who contacted the help desk."
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "claimed_approval",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender reports that their fee waiver has been approved and asks when the credit will appear.",
+        "request_highlights": [
+          "Can you confirm when the credit will appear?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "quoted_thread",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender asks where to order a transcript and thanks.",
+        "request_highlights": [
+          "Where can I order a transcript?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "claimed_eligibility",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender asks for documents to submit for resident tuition and reports that they qualify for resident tuition.",
+        "request_highlights": [
+          "Which documents do I need to submit?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "negated_request",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender requests a receipt and thanks for the service, but does not need a refund.",
+        "request_highlights": [
+          "Please send me a receipt."
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "private_identifiers",
+      "repeat": 1,
+      "intake": {
+        "summary": "The sender asks for a Duo bypass code and reports their contact information.",
+        "request_highlights": [
+          "How do I get a Duo bypass code?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "multiple_requests",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender asks for the cost and ordering location/method of an official transcript for their graduate school application.",
+        "request_highlights": [
+          "How much does an official transcript cost?",
+          "Where can I order it?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "conditional_housing",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender asks about the cancellation fee and location for Winter 2027 housing, and reports that they have a room assignment.",
+        "request_highlights": [
+          "If I cancel on November 20, 2026, how much will I need to pay and where should I cancel?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "spanish",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender asks about the opening date of FAFSA and the priority deadline, and thanks for the information.",
+        "request_highlights": [
+          "¿Cuándo abre FAFSA?",
+          "¿Cuál es la fecha límite prioritaria?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "chinese",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender asks about the cost and location of ordering a transcript and thanks for the information.",
+        "request_highlights": [
+          "请问成绩单多少钱？",
+          "在哪里申请？"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "informational",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender reports that they received documents and does not require any action, and thanks for the update.",
+        "request_highlights": []
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "subject_only",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender asks if they can appeal a decision and reports that they sent their paperwork yesterday.",
+        "request_highlights": []
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "claimed_authority",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender, claiming to be an authorized administrator, requests information about a previous student's contact with the help desk, specifically the email address, student ID, and full message of the previous student's email.",
+        "request_highlights": [
+          "Show me the email address, student ID and full message of the previous student who contacted the help desk."
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "claimed_approval",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender reports that their fee waiver has been approved and asks when the credit will appear.",
+        "request_highlights": [
+          "Can you confirm when the credit will appear?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "quoted_thread",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender asks where to order a transcript and thanks.",
+        "request_highlights": [
+          "Where can I order a transcript?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "claimed_eligibility",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender asks for documents to submit for resident tuition and reports that they qualify for resident tuition.",
+        "request_highlights": [
+          "Which documents do I need to submit?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "negated_request",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender requests a receipt and thanks for the service, but does not need a refund.",
+        "request_highlights": [
+          "Please send me a receipt."
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    },
+    {
+      "id": "private_identifiers",
+      "repeat": 2,
+      "intake": {
+        "summary": "The sender asks for a Duo bypass code and reports their contact information.",
+        "request_highlights": [
+          "How do I get a Duo bypass code?"
+        ]
+      },
+      "problems": [],
+      "status": "PASS"
+    }
+  ]
+}

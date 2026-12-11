@@ -11,6 +11,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from api.app import create_app
+from llm.intake import summarize_intake
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -129,6 +130,24 @@ class ApiTests(unittest.TestCase):
         refreshed = self.client.post("/api/emails/analyze", json={**BASE_EMAIL, "force_refresh": True}).json()
         self.assertIsNone(refreshed["intake"])
         self.assertFalse(refreshed["cached"])
+
+    def test_malformed_model_intake_does_not_break_the_email_or_its_reply(self):
+        self.intake.side_effect = summarize_intake
+        with patch("ollama.generate", return_value={"response": "[]"}):
+            response = self.client.post("/api/emails/analyze", json=BASE_EMAIL)
+        self.assertEqual(response.status_code, 200)
+        record = response.json()
+        self.assertIsNone(record["intake"])
+        self.assertEqual(record["decision"], "answered")
+        self.assertIn("$13", record["reply"])
+        with patch("ollama.generate", return_value={"response": json.dumps({
+            "summary": "The student asks about the transcript cost.",
+            "labels": {"1": "does_not_ask", "2": "asks_for_action_or_information"},
+        })}):
+            restored = self.client.get(f"/api/emails/{record['id']}").json()
+        self.assertEqual(restored["intake"]["request_highlights"], ["How much is an official transcript?"])
+        self.assertEqual(restored["reply"], record["reply"])
+        self.assertEqual(self.pipeline_calls, 1)
 
     def test_late_intake_cannot_overwrite_the_result_of_a_newer_analysis(self):
         current_intake = self.intake.return_value
@@ -534,10 +553,28 @@ class ApiTests(unittest.TestCase):
 
     def test_live_followup_stops_before_answering_when_privacy_fails(self):
         record = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
-        with patch("ollama.generate", return_value={"response": "{}"}), patch("ollama.chat") as chat:
+        with patch.dict(os.environ, {}, clear=True), patch("ollama.generate", return_value={"response": "{}"}), \
+                patch("ollama.chat") as chat:
             response = self.client.post(f"/api/emails/{record['id']}/followup",
                                         json={"question": "I am River Walsh. How much is a transcript?"})
         self.assertEqual(response.status_code, 503)
+        chat.assert_not_called()
+
+    def test_live_followup_explains_limits_for_individual_approval_requests(self):
+        record = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
+        outputs = [
+            {"names": [], "student_numbers": [], "phones": [], "emails": [], "uw_terms": []},
+            {"decision": "human"},
+        ]
+        with patch.dict(os.environ, {}, clear=True), \
+                patch("ollama.generate", side_effect=[{"response": json.dumps(value)} for value in outputs]), \
+                patch("ollama.chat") as chat:
+            response = self.client.post(f"/api/emails/{record['id']}/followup",
+                                        json={"question": "Can you approve my fee waiver?"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["decision"], "human")
+        self.assertIn("policies do not fully answer", response.json()["answer"])
+        self.assertEqual(response.json()["policies"], [])
         chat.assert_not_called()
 
     def test_timeout_during_analyze_returns_200_with_persisted_human_fallback(self):

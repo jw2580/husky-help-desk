@@ -145,6 +145,7 @@ web/src/components/console/
 - Use canonical office, policy, language and decision labels, or parsed calendar dates from the email timestamp. Use neutral labels for missing or unrecognized metadata. A record without cited policies belongs to **No cited policy**. Never send raw messages, identifying fields or arbitrary stored strings to the browser. The report reads locally and makes no model calls.
 - New CLI batch records carry the actual overall fact-check result when verification completes; explicitly skipped checks are **Not checked**. Unavailable outcomes and older records without a reliable outcome are **Unknown**. An empty list of rejected claims alone cannot establish a successful check.
 - A missing or empty history produces zero emails. An unreadable or invalid history file produces a generic recoverable error. Changing a grouping or reopening the dialog cannot display a stale response. Exercise these cases with synthetic history, including multiple policies, a skipped check and unrecognized identifying labels.
+- `tests/test_classify_history.py` adapts the 16 scenarios contributed on `privacy-stan` to this shared CLI/API contract using temporary history and policy files. Assert record totals separately from policy-bucket totals, count all distinct citations, and treat legacy records without explicit verification status as **Unknown**.
 
 ## 5. Verification Plan (Vertical TDD Slices)
 

@@ -1,5 +1,7 @@
 # Phase 3 — Live email feature testing
 
+The original package is described below. The latest summary-specific checks and integrated teammate tests are listed under [Current integration](#current-integration).
+
 Target working branch: `feature/email-summary`. This package adds only test fixtures, an opt-in runner, and documentation; it does not change product logic or the Phase 1 scorer.
 
 ## Files
@@ -30,3 +32,21 @@ Validation performed when preparing this package: Python syntax compilation and 
 ## Recorded live run
 
 The tester subsequently ran all ten cases on the local feature/email-summary branch on December 11, 2026: 6/10 cases met all assertions. The report includes the separate automated-results section, and hhd-phase3-results.json preserves the original machine-readable output. The preparation-environment limitations above still apply to the packaging environment.
+
+## Current integration
+
+The `ui/v2` history includes the original commits `299925e` (Stan's history tests), `7310da7` (Ivie's Ask Policy changes), and `de0870a` (Ivie's Details fixes), followed by compatibility and summary-testing updates.
+
+- `tests/test_classify_history.py` retains all 16 history scenarios, adapted to the current shared CLI/API contract. It uses `data/my_cases/history_test.json` in temporary storage, counts all distinct policy citations, and treats legacy verification status as Unknown.
+- Ask Policy includes the explicit policy-limit response and its HTTP tests, including early staff referral and isolated local-provider settings. Details retains both decimal-amount and shared-deadline regression tests.
+- `tests/test_intake.py`, `tests/test_intake_evaluation.py`, and the API tests cover summary validation, privacy, source highlights, malformed-output recovery and known evaluator false positives.
+- `data/my_cases/intake_summary_tests.json` and `tests/live_intake_checks.py` provide 12 synthetic summary cases, including multiple requests, conditional questions, Spanish/Chinese mail, subject-only requests, unverified authority/approval/eligibility, quoted mail and negation. Fixes preserve source questions, attribute unverified claims and exclude quoted context from the summary inputs.
+
+The [final local Ollama evidence](intake-summary-live-validated.json) records two rounds with **24/24 checks passed**, plus the source/fixture/runner hashes. Outputs were also inspected against the inputs. This is a bounded check of these examples, not a general accuracy estimate or a full browser/triage evaluation. The evidence was captured in the working tree based on `8e1edfc`; the hashes identify the exact tested code independently of subsequent merge commits. Intermediate debugging results are omitted from the repository.
+
+```sh
+python3 -m unittest tests.test_intake tests.test_intake_evaluation tests.test_classify_history -v
+OLLAMA_HOST=http://127.0.0.1:11434 python3 tests/live_intake_checks.py --repeat 2 --output /tmp/hhd-intake-new-run.json
+```
+
+Use a new result filename for every run. Existing cached emails need **Re-analyze email** to use the updated summary prompt. Policy verification's historical failures still need a separate Live retest. Search still covers only the first 100 loaded emails; its `it.fails` case documents that limit. Ask Policy's HTTP tests mock model calls and do not replace a real-model conversation evaluation.

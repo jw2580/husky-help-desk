@@ -15,6 +15,24 @@ class DetailsTests(unittest.TestCase):
         with patch("ollama.generate", return_value=response):
             return extract(policy)
 
+    def test_preserves_complete_decimal_amounts(self):
+        for amount in ["$25.5", "$0.125", "$1,234.567", "$25", "$25.50", "$1,000"]:
+            with self.subTest(amount=amount):
+                result = self.extract_candidates(f"The fee is {amount}.", [])
+                self.assertEqual(result["fees"], [amount])
+
+
+    def test_starting_date_that_is_also_a_deadline_is_preserved(self):
+        for policy in [
+            "A late fee applies starting May 5, 2027. The appeal deadline is May 5, 2027.",
+            "The appeal deadline is May 5, 2027. A late fee applies starting May 5, 2027.",
+            "A late fee applies starting May 5, 2027, which is also the appeal deadline.",
+        ]:
+            with self.subTest(policy=policy):
+                result = self.extract_candidates(policy, ["May 5, 2027"])
+                self.assertEqual(result["deadlines"], ["May 5, 2027"])
+
+
     def test_removes_late_fee_start_but_preserves_submission_deadline(self):
         result = self.extract_candidates(
             "The scholarship deadline is February 28, 2027. "

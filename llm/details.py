@@ -165,7 +165,7 @@ def extract(policy_text):
     prompt = build_prompt(policy_text)
 
     # Match dollar amounts directly from the original policy.
-    amount_pattern = r"\$(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?"
+    amount_pattern = r"\$(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
     source_fees = list(dict.fromkeys(
         re.findall(amount_pattern, policy_text)
     ))
@@ -233,23 +233,6 @@ def extract(policy_text):
             documents = list(dict.fromkeys(
                 item for item in answer["required_documents"] if item
             ))
-
-             # Exclude dates that only mark the start of a late fee.
-            late_fee_pattern = (
-                rf"\blate\s+(?:submission\s+|payment\s+)?fee"
-                rf"[^.!?]*?\bstarting\s+({date})"
-            )
-
-            late_fee_dates = re.findall(
-                late_fee_pattern,
-                policy_text,
-                flags=re.IGNORECASE
-            )
-
-            deadlines = [
-                item for item in deadlines
-                if item not in late_fee_dates
-            ]
 
             # Every deadline must appear in the policy.
             if any(item not in policy_text for item in deadlines):

@@ -147,3 +147,9 @@ web/src/components/console/
 4. **Console UI.** Exercise Mail and Policies, catalog editing, current commands, old bookmarks, and the redacted reading pane in `web/src/components/console/ConsoleApp.test.tsx` (AC-M3-05 through AC-M3-08 and AC-M3-14). Cover AC-M3-15 with the API, CLI and web history-summary tests, including switching groups and closing the dialog.
 5. **Slice 5 — `Dockerfile`, `docker-compose.yml`, `.env.example` & Dual Build**: `python3 -m unittest discover`, `npm --prefix web run test`, `npm --prefix web run build`, `npm --prefix web run build:ext`, and manifest checks (`AC-M3-08`, `AC-M3-09`).
 6. **Pending tests.** Exercise cross-page selection in `web/src/components/console/ConsoleApp.test.tsx`. Use the same expected KPI, queue and search results in `tests/test_insights.py`, `tests/test_api.py` and the Demo adapter tests where each operation is exposed.
+
+### Sorting information hierarchy
+
+- **AC-M3-TRIAGE-01:** Mail and standalone Copilot display the effective Decision as a prominent, text-labelled semantic indicator; high urgency, when applicable, has a distinct priority indicator.
+- **AC-M3-TRIAGE-02:** Non-refused records display each unique responsible Office separately under an Offices label, wrapping on narrow screens. Refused records continue to hide Office information.
+- **AC-M3-TRIAGE-03:** Existing review status and effective routing values remain unchanged; no pipeline or API changes are required.

@@ -1362,9 +1362,15 @@ export function OutlookInboxView({
                 className="shrink-0 border-b px-5 py-4 sm:px-6"
                 style={{ borderColor: "var(--divider)" }}
               >
-                <div className="flex items-start gap-3">
+                <h2
+                  className="font-display mt-0 mb-2 break-words text-[18px] leading-[25px] font-semibold select-text sm:text-[19px]"
+                  style={{ color: "var(--ink-primary)" }}
+                >
+                  {activeRecord.subject}
+                </h2>
+                <div className="flex items-center gap-2">
                   <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold text-white"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold text-white"
                     style={{ background: avatarTone(activeRecord.email_id) }}
                   >
                     {initials(displayName(activeRecord.email_id))}
@@ -1392,16 +1398,10 @@ export function OutlookInboxView({
                         {activeRecord.time}
                       </span>
                     </div>
-                    <h2
-                      className="font-display mt-0.5 mb-0 break-words text-[18px] leading-[25px] font-semibold select-text sm:text-[19px]"
-                      style={{ color: "var(--ink-primary)" }}
-                    >
-                      {activeRecord.subject}
-                    </h2>
-                    <div className="mt-2">
-                      <TriageLine record={activeRecord} />
-                    </div>
                   </div>
+                </div>
+                <div className="mt-2">
+                  <TriageLine record={activeRecord} />
                 </div>
               </header>
 

@@ -1,0 +1,305 @@
+[
+  {
+    "time": "2026-12-01 10:20",
+    "email_id": "student1@example.com",
+    "subject": "Fictional subject 1",
+    "body": "My name is Emily Carter and my student ID is 2714826.",
+    "language": "English",
+    "office": "registrar",
+    "decision": "answered",
+    "reply": "Fictional reply 1",
+    "policy": {
+      "title": "Official transcripts",
+      "url": "https://example.com/policy/1"
+    },
+    "left_out": [],
+    "staff_note": "Fictional staff note 1",
+    "policies": [
+      {
+        "title": "Official transcripts",
+        "url": "https://example.com/policy/1"
+      },
+      {
+        "title": "Secondary policy example",
+        "url": "https://example.com/secondary"
+      }
+    ],
+    "private_data": {
+      "names": [
+        "Emily Carter"
+      ],
+      "student_numbers": [
+        "2714826"
+      ],
+      "phones": [],
+      "emails": []
+    },
+    "details": {
+      "deadlines": [],
+      "fees": [],
+      "required_documents": []
+    }
+  },
+  {
+    "time": "2026-12-01 10:20",
+    "email_id": "student2@example.com",
+    "subject": "Fictional subject 2",
+    "body": "Fictional private message 2",
+    "language": "French",
+    "office": "registrar",
+    "decision": "human",
+    "reply": "Fictional reply 2",
+    "policy": {
+      "title": "Official transcripts",
+      "url": "https://example.com/policy/2"
+    },
+    "left_out": [
+      "Fictional unsupported claim 2"
+    ],
+    "staff_note": "Fictional staff note 2",
+    "policies": [
+      {
+        "title": "Official transcripts",
+        "url": "https://example.com/policy/2"
+      }
+    ],
+    "private_data": {
+      "names": [],
+      "student_numbers": [],
+      "phones": [],
+      "emails": []
+    },
+    "details": {
+      "deadlines": [],
+      "fees": [],
+      "required_documents": []
+    }
+  },
+  {
+    "time": "2026-12-01 10:20",
+    "email_id": "student3@example.com",
+    "subject": "Fictional subject 3",
+    "body": "Fictional private message 3",
+    "language": "English",
+    "office": "registrar",
+    "decision": "answered",
+    "reply": "Fictional reply 3",
+    "policy": {
+      "title": "Official transcripts",
+      "url": "https://example.com/policy/3"
+    },
+    "left_out": [],
+    "staff_note": "Fictional staff note 3",
+    "policies": [
+      {
+        "title": "Official transcripts",
+        "url": "https://example.com/policy/3"
+      }
+    ],
+    "private_data": {
+      "names": [],
+      "student_numbers": [],
+      "phones": [],
+      "emails": []
+    },
+    "details": {
+      "deadlines": [],
+      "fees": [],
+      "required_documents": []
+    }
+  },
+  {
+    "time": "2026-12-02 10:20",
+    "email_id": "student4@example.com",
+    "subject": "Fictional subject 4",
+    "body": "Fictional private message 4",
+    "language": "English",
+    "office": "it",
+    "decision": "answered",
+    "reply": "Fictional reply 4",
+    "policy": {
+      "title": "Duo authentication",
+      "url": "https://example.com/policy/4"
+    },
+    "left_out": [],
+    "staff_note": "Fictional staff note 4",
+    "policies": [
+      {
+        "title": "Duo authentication",
+        "url": "https://example.com/policy/4"
+      }
+    ],
+    "private_data": {
+      "names": [],
+      "student_numbers": [],
+      "phones": [],
+      "emails": []
+    },
+    "details": {
+      "deadlines": [],
+      "fees": [],
+      "required_documents": []
+    }
+  },
+  {
+    "time": "2026-12-02 10:20",
+    "email_id": "student5@example.com",
+    "subject": "Fictional subject 5",
+    "body": "Fictional private message 5",
+    "language": "Spanish",
+    "office": "it",
+    "decision": "human",
+    "reply": "Fictional reply 5",
+    "policy": {
+      "title": "Duo authentication",
+      "url": "https://example.com/policy/5"
+    },
+    "left_out": [
+      "Fictional unsupported claim 5"
+    ],
+    "staff_note": "Fictional staff note 5",
+    "policies": [
+      {
+        "title": "Duo authentication",
+        "url": "https://example.com/policy/5"
+      }
+    ],
+    "private_data": {
+      "names": [],
+      "student_numbers": [],
+      "phones": [],
+      "emails": []
+    },
+    "details": {
+      "deadlines": [],
+      "fees": [],
+      "required_documents": []
+    }
+  },
+  {
+    "time": "2027-01-05 10:20",
+    "email_id": "student6@example.com",
+    "subject": "Fictional subject 6",
+    "body": "Fictional private message 6",
+    "language": "English",
+    "office": "housing",
+    "decision": "answered",
+    "reply": "Fictional reply 6",
+    "policy": {
+      "title": "Housing cancellation",
+      "url": "https://example.com/policy/6"
+    },
+    "left_out": [],
+    "staff_note": "Fictional staff note 6",
+    "policies": [
+      {
+        "title": "Housing cancellation",
+        "url": "https://example.com/policy/6"
+      }
+    ],
+    "private_data": {
+      "names": [],
+      "student_numbers": [],
+      "phones": [],
+      "emails": []
+    },
+    "details": {
+      "deadlines": [],
+      "fees": [],
+      "required_documents": []
+    }
+  },
+  {
+    "time": "2027-01-05 10:20",
+    "email_id": "student7@example.com",
+    "subject": "Fictional subject 7",
+    "body": "Fictional private message 7",
+    "language": "French",
+    "office": "financial_aid",
+    "decision": "answered",
+    "reply": "Fictional reply 7",
+    "policy": {
+      "title": "Tuition deadlines",
+      "url": "https://example.com/policy/7"
+    },
+    "left_out": [],
+    "staff_note": "Fictional staff note 7",
+    "policies": [
+      {
+        "title": "Tuition deadlines",
+        "url": "https://example.com/policy/7"
+      }
+    ],
+    "private_data": {
+      "names": [],
+      "student_numbers": [],
+      "phones": [],
+      "emails": []
+    },
+    "details": {
+      "deadlines": [],
+      "fees": [],
+      "required_documents": []
+    }
+  },
+  {
+    "time": "2027-01-05 10:20",
+    "email_id": "student8@example.com",
+    "subject": "Fictional subject 8",
+    "body": "Fictional private message 8",
+    "language": "English",
+    "office": "housing",
+    "decision": "human",
+    "reply": "Fictional reply 8",
+    "policy": null,
+    "left_out": [],
+    "staff_note": "Fictional staff note 8",
+    "policies": [],
+    "private_data": {
+      "names": [],
+      "student_numbers": [],
+      "phones": [],
+      "emails": []
+    }
+  },
+  {
+    "time": "2027-02-10 10:20",
+    "email_id": "student9@example.com",
+    "subject": "Fictional subject 9",
+    "body": "Fictional private message 9",
+    "language": "English",
+    "office": "international_student",
+    "decision": "human",
+    "reply": "Fictional reply 9",
+    "policy": null,
+    "left_out": [],
+    "staff_note": "Fictional staff note 9",
+    "policies": [],
+    "private_data": {
+      "names": [],
+      "student_numbers": [],
+      "phones": [],
+      "emails": []
+    }
+  },
+  {
+    "time": "2027-02-10 10:20",
+    "email_id": "student10@example.com",
+    "subject": "Fictional subject 10",
+    "body": "Fictional private message 10",
+    "language": "English",
+    "office": "unknown",
+    "decision": "refused",
+    "reply": "Fictional reply 10",
+    "policy": null,
+    "left_out": [],
+    "staff_note": "Fictional staff note 10",
+    "policies": [],
+    "private_data": {
+      "names": [],
+      "student_numbers": [],
+      "phones": [],
+      "emails": []
+    }
+  }
+]

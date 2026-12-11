@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { MotionConfig } from "motion/react";
 import {
   BookOpenText,
   IconContext,
   MagnifyingGlass,
-  Lightning,
   CheckCircle,
   Flag,
   ShieldCheck,
@@ -58,7 +57,6 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
   }, [view]);
   const [copilotOpen, setCopilotOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [importTrigger, setImportTrigger] = useState(0);
   const [newEmailTrigger, setNewEmailTrigger] = useState(0);
 
@@ -68,11 +66,9 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
   const [apiMode, setApiMode] = useState<"http" | "demo">(() =>
     clientOverride ? clientOverride.mode : resolveInitialApiMode(),
   );
-  const [apiBaseUrl, setApiBaseUrl] = useState<string>(() =>
+  const [apiBaseUrl] = useState<string>(() =>
     readLocalStorage("hhd_api_url", DEFAULT_API_BASE_URL),
   );
-
-  const modePopoverRef = useRef<HTMLDivElement | null>(null);
 
   const localClient = useMemo(
     () =>
@@ -97,17 +93,6 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
   useEffect(() => {
     writeLocalStorage("hhd_api_url", apiBaseUrl);
   }, [apiBaseUrl]);
-
-  useEffect(() => {
-    if (!modeMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (modePopoverRef.current && !modePopoverRef.current.contains(e.target as Node)) {
-        setModeMenuOpen(false);
-      }
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [modeMenuOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -210,7 +195,7 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
       {
         id: "act-copilot",
         group: "Action",
-        label: copilotOpen ? "Hide Assistant panel" : "Show Assistant panel",
+        label: copilotOpen ? "Hide AI Assistant panel" : "Show AI Assistant panel",
         keywords: "side panel dock",
         onSelect: () => {
           setView("inbox");
@@ -290,103 +275,32 @@ export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {
               </nav>
             </div>
             <div className="studio-utilities">
-              <button type="button" className="studio-theme" title="Workspace commands"
-                aria-label="Open command palette" aria-haspopup="dialog" onClick={() => setPaletteOpen(true)}>
-                <Lightning size={17} aria-hidden="true" /><span>Commands</span>
-              </button>
-                {!clientOverride && (
-                  <div ref={modePopoverRef} className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setModeMenuOpen((o) => !o)}
-                      aria-expanded={modeMenuOpen}
-                      aria-label="API connection mode"
-                      className="apple-btn-secondary font-mono-meta inline-flex h-[32px] cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[11px] font-medium sm:px-3"
-                    >
-                      <span
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{
-                          background: apiMode === "demo" ? "var(--uw-gold)" : "var(--answered-ink)",
-                        }}
-                      />
-                      {apiMode === "demo" ? "Demo" : "Live"}
-                    </button>
-
-                    {modeMenuOpen && (
-                      <div
-                        role="dialog"
-                        aria-label="Connection settings"
-                        className="studio-connection apple-glass-popover absolute bottom-10 left-0 z-40 w-64 rounded-[12px] p-3.5"
-                        style={{ color: "var(--ink-primary)" }}
-                      >
-                        <div className="font-display mb-2.5 text-[12.5px] font-semibold">
-                          Backend connection
-                        </div>
-                        <div className="apple-recessed-well grid grid-cols-2 rounded-[9px] p-[3px] text-[12px] font-medium">
-                          <button
-                            type="button"
-                            onClick={() => setApiMode("demo")}
-                            className="cursor-pointer rounded-[6.5px] py-1 transition-all"
-                            style={{
-                              background: apiMode === "demo" ? "var(--bg-selected)" : undefined,
-                              color: apiMode === "demo" ? "var(--uw-purple)" : "var(--ink-muted)",
-                              boxShadow: apiMode === "demo" ? "var(--shadow-segmented-pill)" : "none",
-                            }}
-                          >
-                            Demo data
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setApiMode("http")}
-                            className="cursor-pointer rounded-[6.5px] py-1 transition-all"
-                            style={{
-                              background: apiMode === "http" ? "var(--bg-selected)" : undefined,
-                              color: apiMode === "http" ? "var(--uw-purple)" : "var(--ink-muted)",
-                              boxShadow: apiMode === "http" ? "var(--shadow-segmented-pill)" : "none",
-                            }}
-                          >
-                            Live FastAPI
-                          </button>
-                        </div>
-                        {apiMode === "http" && (
-                          <label
-                            className="mt-3 flex flex-col gap-1 text-[11px] font-medium"
-                            style={{ color: "var(--ink-muted)" }}
-                          >
-                            API base URL
-                            <input
-                              type="url"
-                              value={apiBaseUrl}
-                              onChange={(e) => setApiBaseUrl(e.target.value)}
-                              className="font-mono-meta apple-recessed-well h-8 rounded-[8px] px-2.5 text-[11px] outline-none"
-                              style={{ color: "var(--ink-primary)" }}
-                            />
-                          </label>
-                        )}
-                        <p
-                          className="mt-2.5 mb-0 text-[11px] leading-snug"
-                          style={{ color: "var(--ink-muted)" }}
-                        >
-                          {apiMode === "demo"
-                            ? "Offline demo mode — sample UW fixtures run in browser memory; connect local FastAPI for live Ollama evaluation."
-                            : "Personal details are redacted locally before any downstream policy lookup."}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
+              {!clientOverride && (
                 <button
                   type="button"
-                  aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
-                  onClick={toggleTheme}
                   className="studio-theme"
-                  title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+                  aria-label={apiMode === "demo" ? "Demo mode: switch to Live" : "Live mode: switch to Demo"}
+                  title={apiMode === "demo" ? "Demo mode: switch to Live" : "Live mode: switch to Demo"}
+                  onClick={() => setApiMode((mode) => (mode === "demo" ? "http" : "demo"))}
                 >
-                  {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
-                  <span>{theme === "light" ? "Dark mode" : "Light mode"}</span>
+                  <svg width="17" height="17" viewBox="0 0 17 17" aria-hidden="true">
+                    <circle cx="8.5" cy="8.5" r="3.5"
+                      fill={apiMode === "demo" ? "var(--ink-muted)" : "var(--answered-ink)"} />
+                  </svg>
+                  <span>{apiMode === "demo" ? "Demo" : "Live"}</span>
                 </button>
-              </div>
+              )}
+              <button
+                type="button"
+                aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+                onClick={toggleTheme}
+                className="studio-theme"
+                title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+              >
+                {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
+                <span>{theme === "light" ? "Dark mode" : "Light mode"}</span>
+              </button>
+            </div>
           </aside>
 
           <main className="studio-main">

@@ -17,6 +17,12 @@
   color: var(--ink-primary);
 }
 
+.margin-assistant-hide {
+  display: inline-grid; place-items: center; width: 32px; height: 32px;
+  border: 0; border-radius: 7px; background: transparent; color: var(--ink-secondary); cursor: pointer;
+}
+.margin-assistant-hide:hover { background: var(--bg-hover); color: var(--ink-primary); }
+
 .margin-assistant .margin-tabs-wrap { padding: 0 18px 13px; }
 .margin-assistant [role="tablist"] {
   gap: 2px;
@@ -83,12 +89,11 @@
   .margin-assistant > footer { gap: 3px; padding-inline: 7px; }
   .margin-assistant > footer > button { padding-inline: 5px; font-size: 11.5px; }
 }
-/* A narrow reader already labels this pane in its Message / Assistant switcher. */
 @media (max-width: 1099px) {
-  .margin-assistant .margin-assistant-heading:not(:has([role="status"])) { display: none; }
-  .margin-assistant .margin-tabs-wrap { padding-top: 12px; }
+  .margin-assistant-hide { display: none; }
 }
 @media (pointer: coarse) {
+  .margin-assistant-hide { min-width: 44px; min-height: 44px; }
   .margin-assistant [role="tab"], .margin-assistant > footer > button,
   .margin-assistant .margin-draft-references > div:first-child > button,
   .margin-assistant .studio-suggestions button { min-height: 44px; }

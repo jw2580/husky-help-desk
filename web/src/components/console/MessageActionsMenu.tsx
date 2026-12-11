@@ -74,7 +74,7 @@ export function MessageActionsMenu({ target, unread, onReply, onToggleRead, onRe
         }
       }}>
       {!target.reader && <button type="button" tabIndex={-1} role="menuitem" onClick={onReply}>
-        <ArrowBendUpLeft size={17} />Reply
+        <ArrowBendUpLeft size={17} />Reply manually
       </button>}
       {unread !== undefined && <button type="button" tabIndex={-1} role="menuitem" onClick={onToggleRead}>
         {unread ? <EnvelopeOpen size={17} /> : <EnvelopeSimple size={17} />}

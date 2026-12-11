@@ -125,7 +125,7 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     act(() => target.focus());
     await user.keyboard("{Shift>}{F10}{/Shift}");
     const menu = within(screen.getByRole("menu", { name: "Message actions" }));
-    await waitFor(() => expect(menu.getByRole("menuitem", { name: "Reply" })).toHaveFocus());
+    await waitFor(() => expect(menu.getByRole("menuitem", { name: "Reply manually" })).toHaveFocus());
     await user.keyboard("{ArrowDown}");
     expect(menu.getByRole("menuitem", { name: "Mark as read" })).toHaveFocus();
     await user.keyboard("{Escape}");
@@ -134,12 +134,12 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     expect(target).toHaveAttribute("data-unread", "true");
 
     await user.click(screen.getByRole("button", { name: "More actions for Official transcript cost" }));
-    await user.click(screen.getByRole("menuitem", { name: "Reply" }));
+    await user.click(screen.getByRole("menuitem", { name: "Reply manually" }));
     expect(await screen.findByRole("region", { name: "Reading pane" })).toHaveTextContent("Official transcript cost");
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Outlook reply composer" })).toHaveFocus());
   });
 
-  it("keeps review and read-state actions in the reader menu", async () => {
+  it("keeps message actions with the email and preserves drafts when the Assistant is collapsed (AC-M3-17)", async () => {
     const user = userEvent.setup();
     const client = new DemoFixtureClient();
     const review = vi.spyOn(client, "submitReview");
@@ -147,13 +147,28 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     const target = await screen.findByRole("option", { name: /Official transcript cost/i });
     await user.click(target);
 
-    const toolbar = within(screen.getByRole("toolbar", { name: "Mail actions" }));
-    expect(toolbar.getByRole("button", { name: "Reply" })).toBeVisible();
+    const letter = within(screen.getByRole("article"));
+    const toolbar = within(letter.getByRole("toolbar", { name: "Mail actions" }));
+    expect(toolbar.getByRole("button", { name: "Reply manually" })).toBeVisible();
     expect(toolbar.queryByRole("button", { name: /mark as unread|approve|mark reviewed/i })).toBeNull();
+    const assistant = within(screen.getByRole("complementary", { name: "Husky Help Desk Copilot" }));
+    const draft = await assistant.findByRole("textbox", { name: "Reply draft" });
+    await user.clear(draft);
+    await user.type(draft, "Keep this staff draft.");
+    await user.click(assistant.getByRole("button", { name: "Hide AI Assistant" }));
+    const reopen = screen.getByRole("button", { name: "Draft with AI" });
+    await waitFor(() => expect(reopen).toHaveFocus());
+    await user.click(reopen);
+    expect(screen.queryByRole("button", { name: "Show AI Assistant" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Draft with AI" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Draft" })).toHaveFocus());
+    expect(assistant.getByRole("textbox", { name: "Reply draft" })).toHaveValue("Keep this staff draft.");
+    expect(letter.getByRole("heading", { name: "Official transcript cost" })).toBeVisible();
     const more = toolbar.getByRole("button", { name: "More message actions" });
     await user.click(more);
     await user.click(screen.getByRole("menuitem", { name: "Mark reviewed" }));
     await waitFor(() => expect(review).toHaveBeenCalledWith(Number(target.dataset.mailId), expect.objectContaining({ review_status: "approved" })));
+    expect(screen.getByText("Review marked approved.")).toBeVisible();
     await user.click(more);
     await user.click(screen.getByRole("menuitem", { name: "Mark as unread" }));
     const restored = await screen.findByRole("option", { name: /Official transcript cost/i });
@@ -206,7 +221,72 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "FAFSA and WASFA dates" })).toHaveFocus());
   });
 
-  it("opens the sandbox reply composer only for Reply or draft insertion", async () => {
+  it("opens the AI draft directly and preserves both drafts across repeated requests (AC-M3-21)", async () => {
+    const user = userEvent.setup();
+    render(<AppShell clientOverride={new DemoFixtureClient()} initialView="inbox" />);
+    expect(screen.queryByRole("button", { name: "Draft with AI" })).toBeNull();
+    await openMail(user);
+    const draft = await screen.findByRole("textbox", { name: "Reply draft" });
+    await user.clear(draft);
+    await user.type(draft, "Keep the edited AI draft.");
+    await user.click(screen.getByRole("tab", { name: /Context/i }));
+    await user.click(screen.getByRole("button", { name: "Hide AI Assistant" }));
+
+    const actions = within(screen.getByRole("toolbar", { name: "Mail actions" }));
+    const header = within(screen.getByRole("group", { name: "Mailbox actions" }));
+    const aiDraft = header.getByRole("button", { name: "Draft with AI" });
+    expect(header.getByRole("searchbox", { name: "Search workspace" })).toBeVisible();
+    expect(actions.queryByRole("button", { name: "Draft with AI" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Draft with AI" })).toHaveLength(1);
+    await user.click(aiDraft);
+    expect(screen.queryByRole("button", { name: "Show AI Assistant" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Draft with AI" })).toBeNull();
+    const switcher = within(screen.getByRole("group", { name: "Workspace pane switcher" }));
+    expect(switcher.getByRole("button", { name: "AI Assistant" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("tab", { name: "Draft" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Draft" })).toHaveFocus());
+    expect(screen.getByRole("textbox", { name: "Reply draft" })).toHaveValue("Keep the edited AI draft.");
+    expect(screen.queryByRole("textbox", { name: "Outlook reply composer" })).toBeNull();
+
+    await user.click(screen.getByRole("tab", { name: /Context/i }));
+    await user.click(switcher.getByRole("button", { name: "Email" }));
+    await user.click(actions.getByRole("button", { name: "Reply manually" }));
+    await user.type(screen.getByRole("textbox", { name: "Outlook reply composer" }), "Keep the manual reply.");
+    expect(screen.getByRole("tab", { name: /Context/i })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("button", { name: "Hide AI Assistant" }));
+    await waitFor(() => expect(header.getByRole("button", { name: "Draft with AI" })).toHaveFocus());
+    await user.click(header.getByRole("button", { name: "Draft with AI" }));
+    expect(screen.getByRole("tab", { name: "Draft" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("textbox", { name: "Reply draft" })).toHaveValue("Keep the edited AI draft.");
+    await user.click(switcher.getByRole("button", { name: "Email" }));
+    expect(screen.getByRole("textbox", { name: "Outlook reply composer" })).toHaveValue("Keep the manual reply.");
+  });
+
+  it("restores the primary AI entry when returning to Email on compact screens (AC-M3-21)", async () => {
+    const user = userEvent.setup();
+    const previousMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      addListener: vi.fn(), removeListener: vi.fn(),
+    });
+    const { unmount } = render(<AppShell clientOverride={new DemoFixtureClient()} initialView="inbox" />);
+    try {
+      await openMail(user);
+      const header = within(screen.getByRole("group", { name: "Mailbox actions" }));
+      await user.click(header.getByRole("button", { name: "Draft with AI" }));
+      expect(header.queryByRole("button", { name: "Draft with AI" })).toBeNull();
+      const switcher = within(screen.getByRole("group", { name: "Workspace pane switcher" }));
+      await user.click(switcher.getByRole("button", { name: "Email" }));
+      expect(header.getByRole("button", { name: "Draft with AI" })).toBeVisible();
+      await user.click(switcher.getByRole("button", { name: "AI Assistant" }));
+      expect(header.queryByRole("button", { name: "Draft with AI" })).toBeNull();
+    } finally {
+      unmount();
+      window.matchMedia = previousMatchMedia;
+    }
+  });
+
+  it("opens the sandbox reply composer only for Reply manually or draft insertion", async () => {
     const user = userEvent.setup();
     render(<AppShell clientOverride={new DemoFixtureClient()} initialView="inbox" />);
 
@@ -215,7 +295,7 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     const composerName = { name: "Outlook reply composer" };
     expect(screen.queryByRole("textbox", composerName)).toBeNull();
 
-    const reply = screen.getByRole("button", { name: "Reply" });
+    const reply = screen.getByRole("button", { name: "Reply manually" });
     await user.click(reply);
     const blankReply = await screen.findByRole("textbox", composerName);
     await waitFor(() => expect(blankReply).toHaveFocus());
@@ -258,10 +338,10 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     expect(screen.queryByText("unsupported text")).toBeNull();
     expect(screen.queryByRole("button", { name: /redacted/i })).toBeNull();
     const switcher = within(screen.getByRole("group", { name: "Workspace pane switcher" }));
-    await user.click(switcher.getByRole("button", { name: "Assistant" }));
+    await user.click(switcher.getByRole("button", { name: "AI Assistant" }));
     await user.click(await screen.findByRole("tab", { name: /Context/i }));
     await user.click(screen.getByRole("button", { name: "View redacted email" }));
-    expect(switcher.getByRole("button", { name: "Message" })).toHaveAttribute("aria-pressed", "true");
+    expect(switcher.getByRole("button", { name: "Email" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(screen.getByRole("region", { name: "Redacted message content" })).toHaveFocus());
     expect(screen.queryByRole("mark")).toBeNull();
     expect(screen.getByLabelText("Redacted email view")).not.toHaveTextContent(/Alex Rivera|¿Cuánto/);
@@ -450,7 +530,7 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     })));
   });
 
-  it("opens the command palette from Commands or Ctrl+K without a shortcut badge (AC-M3-07)", async () => {
+  it("opens the command palette with keyboard shortcuts without a sidebar Commands button (AC-M3-07)", async () => {
     const user = userEvent.setup();
     const client = new DemoFixtureClient();
     render(<AppShell clientOverride={client} initialView="inbox" />);
@@ -459,7 +539,9 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     await user.type(workspaceSearch, "transcript");
     expect(workspaceSearch).toHaveValue("transcript");
     expect(screen.queryByText("⌘K")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open command palette" }));
+    expect(screen.queryByRole("button", { name: "Open command palette" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Commands")).not.toBeInTheDocument();
+    await user.keyboard("{Meta>}k{/Meta}");
     const palette = await screen.findByRole("dialog", { name: /Command palette/i });
     const search = within(palette).getByPlaceholderText(/Type a command/i);
 
@@ -478,6 +560,51 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: /Command palette/i })).not.toBeInTheDocument();
     });
+  });
+
+  it("switches directly between Demo and Live and restores the selected mode (AC-M3-20)", async () => {
+    const user = userEvent.setup();
+    const previousUrl = window.location.href;
+    const previousMode = window.localStorage.getItem("hhd_api_mode");
+    const previousApiUrl = window.localStorage.getItem("hhd_api_url");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify([]), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }));
+    window.history.replaceState(null, "", "/");
+    window.localStorage.setItem("hhd_api_mode", "demo");
+    window.localStorage.setItem("hhd_api_url", "http://127.0.0.1:9000");
+
+    try {
+      const { unmount } = render(<AppShell initialView="policies" />);
+      const mode = screen.getByRole("button", { name: "Demo mode: switch to Live" });
+      expect(mode).toHaveTextContent("Demo");
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      await user.click(mode);
+      expect(screen.getByRole("button", { name: "Live mode: switch to Demo" })).toHaveTextContent("Live");
+      expect(screen.queryByRole("dialog", { name: "Connection settings" })).not.toBeInTheDocument();
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:9000/api/policies", expect.any(Object),
+      ));
+      expect(await screen.findByText("No policies yet")).toBeVisible();
+      expect(window.localStorage.getItem("hhd_api_mode")).toBe("http");
+
+      unmount();
+      render(<AppShell initialView="policies" />);
+      const restoredMode = screen.getByRole("button", { name: "Live mode: switch to Demo" });
+      await user.click(restoredMode);
+      expect(screen.getByRole("button", { name: "Demo mode: switch to Live" })).toHaveTextContent("Demo");
+      expect(window.localStorage.getItem("hhd_api_mode")).toBe("demo");
+      expect(await screen.findByRole("button", { name: /Official Transcript/i })).toBeVisible();
+    } finally {
+      fetchMock.mockRestore();
+      window.history.replaceState(null, "", previousUrl);
+      if (previousMode === null) window.localStorage.removeItem("hhd_api_mode");
+      else window.localStorage.setItem("hhd_api_mode", previousMode);
+      if (previousApiUrl === null) window.localStorage.removeItem("hhd_api_url");
+      else window.localStorage.setItem("hhd_api_url", previousApiUrl);
+    }
   });
 
   it("switches across unified Outlook AppShell views, toggles Privacy X-Ray, and persists theme (AC-M3-08)", async () => {
@@ -536,7 +663,7 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     expect(await screen.findByLabelText(/Pre-Send Check results/i)).toBeInTheDocument();
 
     // Open Reply composer in Outlook, then insert verified draft without auto-sending.
-    await user.click(screen.getByRole("button", { name: /^Reply$/i }));
+    await user.click(screen.getByRole("button", { name: /^Reply manually$/i }));
     await user.click(screen.getByRole("button", { name: /Insert into Outlook/i }));
     const composer = await screen.findByLabelText(/Outlook reply composer/i);
     expect((composer as HTMLTextAreaElement).value).toBe(editedValue);
@@ -591,10 +718,10 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     await user.type(draftBox, " Preserved across pane switch.");
 
     const switcher = screen.getByRole("group", { name: /Workspace pane switcher/i });
-    await user.click(within(switcher).getByRole("button", { name: /^Assistant$/i }));
-    await user.click(within(switcher).getByRole("button", { name: /^Message$/i }));
+    await user.click(within(switcher).getByRole("button", { name: /^AI Assistant$/i }));
+    await user.click(within(switcher).getByRole("button", { name: /^Email$/i }));
     expect(await screen.findByRole("region", { name: "Reading pane" })).toHaveTextContent("Official transcript cost");
-    await user.click(within(switcher).getByRole("button", { name: /^Assistant$/i }));
+    await user.click(within(switcher).getByRole("button", { name: /^AI Assistant$/i }));
 
     expect(message).toHaveAttribute("aria-selected", "true");
     expect((screen.getByLabelText(/Reply draft/i) as HTMLTextAreaElement).value).toContain(

@@ -11,7 +11,7 @@ import {
   EnvelopeSimple,
   LockKey,
   PaperPlaneTilt,
-  SidebarSimple,
+  Sparkle,
   UploadSimple,
   WarningOctagon,
   X,
@@ -158,11 +158,24 @@ export function OutlookInboxView({
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [messageMenu, setMessageMenu] = useState<MessageMenuTarget | null>(null);
   const [narrowPane, setNarrowPane] = useState<NarrowPane>("queue");
+  const [wideLayout, setWideLayout] = useState(() =>
+    window.matchMedia?.("(min-width: 1100px)").matches ?? true,
+  );
+  const [draftRequest, setDraftRequest] = useState<{ tab: "draft"; seq: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [focusedRowId, setFocusedRowId] = useState<number | null>(null);
   const [mailFilter, setMailFilter] = useState<"all" | "unread" | "unreplied">("all");
   const [inboxRevision, setInboxRevision] = useState(0);
   const listGeneration = useRef(0);
+
+  useEffect(() => {
+    const media = window.matchMedia?.("(min-width: 1100px)");
+    if (!media) return;
+    const updateLayout = () => setWideLayout(media.matches);
+    updateLayout();
+    media.addEventListener("change", updateLayout);
+    return () => media.removeEventListener("change", updateLayout);
+  }, []);
 
   useEffect(() => {
     setNarrowPane("queue");
@@ -221,6 +234,7 @@ export function OutlookInboxView({
   const messageContentRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const replyButtonRef = useRef<HTMLButtonElement | null>(null);
+  const aiDraftButtonRef = useRef<HTMLButtonElement | null>(null);
   const selectedIdRef = useRef<number | null>(selectedId);
   selectedIdRef.current = selectedId;
   const insertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -579,12 +593,16 @@ export function OutlookInboxView({
     showIncomingList();
   };
 
-  const handleAssistantToolbarClick = () => {
-    if (typeof window !== "undefined" && !window.matchMedia("(min-width: 1100px)").matches) {
-      setNarrowPane((p) => (p === "assistant" ? "reading" : "assistant"));
-      return;
-    }
+  const hideAssistant = () => {
     onToggleCopilot();
+    setNarrowPane("reading");
+    requestAnimationFrame(() => aiDraftButtonRef.current?.focus());
+  };
+
+  const showAIDraft = () => {
+    if (!copilotOpen) onToggleCopilot();
+    setNarrowPane("assistant");
+    setDraftRequest((previous) => ({ tab: "draft", seq: (previous?.seq ?? 0) + 1 }));
   };
 
   const folders: Array<{ id: QueueTab; label: string }> = [
@@ -599,6 +617,7 @@ export function OutlookInboxView({
   const senderTimeline = detail && detail.id === selectedId ? detail.sender_timeline : [];
   const reviewActions = detail && detail.id === selectedId ? detail.review_actions : [];
   const hasFiltersActive = searchQuery.trim() !== "" || officeFilter !== "all" || mailFilter !== "all";
+  const assistantVisible = wideLayout ? copilotOpen : narrowPane === "assistant";
   const emptyQueue = !hasFiltersActive && counts.all > 0;
   const rovingId = visibleItems.some((r) => r.id === focusedRowId) ? focusedRowId : visibleItems[0]?.id;
 
@@ -779,8 +798,14 @@ export function OutlookInboxView({
             <ArrowLeft size={16} /> Inbox
           </button>
         )}
-        <div className="studio-mail-head-actions">
+        <div className="studio-mail-head-actions" role="group" aria-label="Mailbox actions">
           {workspaceSearch}
+          {narrowPane !== "queue" && activeRecord && !assistantVisible && (
+            <button ref={aiDraftButtonRef} type="button" className="mail-ai-draft" onClick={showAIDraft}>
+              <Sparkle size={16} aria-hidden="true" />
+              <span>Draft with AI</span>
+            </button>
+          )}
               <div ref={moreMenuRef} className="relative"
                 onBlur={(event) => {
                   if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMoreMenuOpen(false);
@@ -1007,77 +1032,20 @@ export function OutlookInboxView({
       {selectedId !== null && (
       <div className="studio-read-workspace" hidden={narrowPane === "queue"} data-pane={narrowPane}>
         <div role="group" aria-label="Workspace pane switcher" className="studio-read-switch">
-          <button type="button" aria-pressed={narrowPane === "reading"} onClick={() => setNarrowPane("reading")}>Message</button>
-          <button type="button" aria-pressed={narrowPane === "assistant"} onClick={() => setNarrowPane("assistant")}>Assistant</button>
+          <button type="button" aria-pressed={narrowPane === "reading"} onClick={() => setNarrowPane("reading")}>Email</button>
+          <button type="button" aria-pressed={narrowPane === "assistant"} onClick={() => setNarrowPane("assistant")}>AI Assistant</button>
         </div>
-        <div className="studio-read-columns">
-        <section aria-label="Reading pane" className="studio-reading-pane">
-          {/* Reading actions */}
-          <div
-            role="toolbar"
-            aria-label="Mail actions"
-            className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b px-4 sm:px-5"
-            style={{ borderColor: "var(--divider)" }}
-          >
-            <div className="flex min-w-0 items-center gap-1.5">
-              <button
-                type="button"
-                disabled={!activeRecord}
-                ref={replyButtonRef}
-                onClick={focusReplyComposer}
-                aria-expanded={composerExpanded}
-                aria-controls="sandbox-reply"
-                className="apple-btn-secondary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium disabled:opacity-40"
-                title="Open reply composer"
-              >
-                <ArrowBendUpLeft weight="duotone" className="h-[18px] w-[18px]" style={{ color: "var(--uw-purple)" }} />
-                <span>Reply</span>
-              </button>
-
-              <button type="button" className="mail-reader-more" aria-label="More message actions"
-                title="More message actions" aria-haspopup="menu" aria-expanded={!!messageMenu?.reader}
-                disabled={selectedId === null}
-                onClick={(event) => selectedId !== null && showMessageMenu(selectedId, event.currentTarget, true)}>
-                <DotsThree size={18} weight="bold" aria-hidden="true" />
-              </button>
-
-              {toast && (
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium"
-                  style={{
-                    background: "var(--bg-subtle)",
-                    color: "var(--ink-secondary)",
-                  }}
-                >
-                  <span className="max-w-[180px] truncate">{toast}</span>
-                  <button
-                    type="button"
-                    onClick={() => setToast(null)}
-                    aria-label="Dismiss status notice"
-                    className="cursor-pointer opacity-60 hover:opacity-100"
-                  >
-                    <X weight="duotone" className="h-3.5 w-3.5" />
-                  </button>
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={handleAssistantToolbarClick}
-              aria-label={copilotOpen ? "Hide Assistant" : "Show Assistant"}
-              title={copilotOpen ? "Hide Assistant" : "Show Assistant"}
-              aria-pressed={copilotOpen}
-              className="mail-assistant-toggle apple-btn-secondary h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium"
-              style={{
-                color: copilotOpen ? "var(--uw-purple)" : "var(--ink-secondary)",
-              }}
-            >
-              <SidebarSimple weight="duotone" className="h-[18px] w-[18px]" />
+        {toast && (
+          <div role="status" className="mail-incoming-notice flex shrink-0 items-center justify-between gap-2">
+            <span>{toast}</span>
+            <button type="button" onClick={() => setToast(null)} aria-label="Dismiss status notice"
+              className="cursor-pointer opacity-60 hover:opacity-100">
+              <X weight="duotone" className="h-3.5 w-3.5" />
             </button>
           </div>
-
+        )}
+        <div className="studio-read-columns">
+        <section aria-label="Reading pane" className="studio-reading-pane">
           {/* Message and reply */}
           {listError ? null : loadingList && !activeRecord ? (
             <div className="mx-auto flex w-full max-w-[68ch] flex-1 flex-col gap-4 px-6 py-7">
@@ -1112,16 +1080,37 @@ export function OutlookInboxView({
                       <span aria-hidden="true" className="mail-monogram" style={{ background: avatarTone(activeRecord.email_id) }}>
                         {initials(displayName(activeRecord.email_id))}
                       </span>
-                      <div className="min-w-0">
+                      <div className="mail-sender min-w-0">
                         <div className="mail-sender-name">{displayName(activeRecord.email_id)}</div>
                         <div className="mail-address">{activeRecord.email_id}</div>
                       </div>
-                      <span className="mail-letter-date">{activeRecord.time}</span>
+                      <div className="mail-letter-meta">
+                        <span className="mail-letter-date">{activeRecord.time}</span>
+                        <div role="toolbar" aria-label="Mail actions" className="mail-letter-actions">
+                          <button
+                            type="button"
+                            ref={replyButtonRef}
+                            onClick={focusReplyComposer}
+                            aria-expanded={composerExpanded}
+                            aria-controls="sandbox-reply"
+                            className="apple-btn-secondary inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium"
+                            title="Write a reply manually"
+                          >
+                            <ArrowBendUpLeft weight="duotone" size={18} aria-hidden="true" style={{ color: "var(--uw-purple)" }} />
+                            <span>Reply manually</span>
+                          </button>
+                          <button type="button" className="mail-reader-more" aria-label="More message actions"
+                            title="More message actions" aria-haspopup="menu" aria-expanded={!!messageMenu?.reader}
+                            onClick={(event) => showMessageMenu(activeRecord.id, event.currentTarget, true)}>
+                            <DotsThree size={18} weight="bold" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
                     </div>
                     <TriageLine record={activeRecord} />
                   </header>
                   {(!loadingDetail || activeRecord.intake) && (
-                    <div className="mail-note">
+                    <div className="mail-note" data-ai-summary={!!activeRecord.intake?.summary?.trim()}>
                       <EmailSummary intake={activeRecord.intake} />
                     </div>
                   )}
@@ -1276,7 +1265,7 @@ export function OutlookInboxView({
           style={{ ["--a-width" as string]: `${assistantWidth}px` }}
         >
           {narrowPane === "assistant" && activeRecord && (
-            <div className="shrink-0 px-4 pt-2 xl:hidden">
+            <div className="shrink-0 px-4 pt-2 min-[1100px]:hidden">
               <TriageLine record={activeRecord} />
             </div>
           )}
@@ -1291,6 +1280,8 @@ export function OutlookInboxView({
               onRecordMutated={handleRecordMutated}
               liveComposerText={composerExpanded ? composerText : null}
               compactHeader
+              onHide={hideAssistant}
+              requestedTab={draftRequest}
               hasReadingPane
               contextPanel={copilotContextSlot}
               contextCount={senderTimeline.length + reviewActions.length}

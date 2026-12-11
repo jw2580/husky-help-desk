@@ -67,7 +67,6 @@
   .studio-nav { display:flex; gap:2px; }
   .studio-sidebar nav button { min-height:36px; padding:0 10px; gap:5px; }
   .studio-utilities { flex-direction:row; gap:0; margin:0 0 0 auto; padding:0; }
-  .studio-connection { position:fixed; inset:54px 8px auto auto; max-width:calc(100vw - 16px); }
   .studio-theme { width:40px; padding:0; justify-content:center; }
   .studio-theme span,.studio-queues { display:none; }
 }

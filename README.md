@@ -15,12 +15,16 @@ npm --prefix web run dev
 
 Open the Demo URL below. The inbox contains synthetic emails and prepared analyses. You can try this walkthrough without an API server, Ollama, or an Outlook account. [Open Demo mode](http://localhost:5173/?demo=1)
 
-1. In **Mail**, open **Official transcript fee and pickup**. The summary sits above the original email, where the student's questions about cost and pickup are highlighted. In the assistant’s **Draft** tab, expand **Official policy sources** to see the evidence. **Context → Hidden personal details → View redacted email** shows what the assistant used for policy lookup.
+1. In **Mail**, open **Official transcript fee and pickup**. The summary sits above the original email, where the student's questions about cost and pickup are highlighted. If the assistant is hidden, choose **Draft with AI** beside the mailbox search to open **AI Assistant → Draft**. The button disappears while the assistant is visible. On narrow screens, switch between **Email** and **AI Assistant**. In **Draft**, expand **Official policy sources** to see the evidence. **Context → Hidden personal details → View redacted email** shows what the assistant used for policy lookup.
 2. Use **Ask Policy** for a follow-up. Back in **Draft**, change the fee to an unsupported amount, select **Verify Draft**, then correct the flagged sentence. **Insert into Outlook** opens the draft in the reply composer. You can leave to check a policy and return to the same message to resume editing in the same tab. **Send (demo)** records a simulated reply.
 3. Choose **Needs action** to see emails that require staff judgment. Open a message to see the responsible office and any handoff. **Context** shows the sender timeline and prior reviews. Use the flag beside **Verify Draft** to record a review or override the routing. The **← Inbox** button returns to the list.
 4. In **Policies**, search by title or filter by office, then open a policy to read its wording. Below it, supported official pages open inline. Financial Aid’s key dates page has a dated snapshot. **Open website** takes you to the original. Staff can also create and edit catalog entries.
 
+Choose **Reply manually** beside the sender information to write your own reply. Manual replies and edited AI drafts are kept separately for each email during the current session.
+
 Mail is ordered by receipt time. In Demo, a blue dot marks an unread email. Opening it clears the dot and keeps its place in the list. Right-click a message or open its **…** menu to mark it unread again. Use **Filters → Unreplied** to find messages still awaiting a reply, including ones you’ve already read.
+
+The sidebar **Demo** / **Live** control switches modes directly. Its gray or green dot indicates the selected mode, not API availability. Use `⌘K` or `Ctrl+K` to open the command palette for navigation and common actions.
 
 The **…** menu beside the mailbox search opens actions for the whole inbox. Choose **Simulate incoming email** or **Import JSON batch** to add mail. The included ten-email file contains supported questions, requests needing staff judgment, and a private-data request. [Sample batch](data/testing.json)
 

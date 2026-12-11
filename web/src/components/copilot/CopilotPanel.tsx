@@ -7,6 +7,7 @@ import {
   Moon,
   Pause,
   Play,
+  SidebarSimple,
   Sun,
   Sparkle,
   WifiSlash,
@@ -46,6 +47,7 @@ export interface CopilotPanelProps {
   onRecordMutated?: (updated: EmailRecord) => void;
   liveComposerText?: string | null;
   compactHeader?: boolean;
+  onHide?: () => void;
   hasReadingPane?: boolean;
   contextPanel?: ReactNode;
   contextCount?: number;
@@ -152,6 +154,7 @@ export function CopilotPanel({
   onRecordMutated,
   liveComposerText,
   compactHeader = false,
+  onHide,
   hasReadingPane = false,
   contextPanel,
   contextCount = 0,
@@ -164,6 +167,8 @@ export function CopilotPanel({
     liveComposerText,
   });
   const tabPrefix = useId();
+  const panelRef = useRef<HTMLElement>(null);
+  const hasContextPanel = !!contextPanel;
   const [activeTab, setActiveTab] = useState<CopilotTabId>("draft");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -215,10 +220,15 @@ export function CopilotPanel({
 
   useEffect(() => {
     if (!requestedTab) return;
-    if (requestedTab.tab === "context" && !contextPanel) return;
+    if (requestedTab.tab === "context" && !hasContextPanel) return;
     setActiveTab(requestedTab.tab);
     setReviewOpen(false);
-  }, [requestedTab, contextPanel]);
+    const frame = requestAnimationFrame(() => {
+      const tab = document.getElementById(`${tabPrefix}-${requestedTab.tab}`);
+      (tab ?? panelRef.current)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requestedTab, hasContextPanel, tabPrefix]);
 
   const handleSaveSettings = (e: FormEvent) => {
     e.preventDefault();
@@ -260,6 +270,8 @@ export function CopilotPanel({
   return (
     <MotionConfig reducedMotion="user">
       <aside
+        ref={panelRef}
+        tabIndex={-1}
         aria-label="Husky Help Desk Copilot"
         className={`${compactHeader ? "margin-assistant" : "apple-glass-sheet"} relative flex h-full w-full flex-col overflow-hidden select-text`}
         style={{ background: "var(--pane-sidebar)", color: "var(--ink-primary)" }}
@@ -270,14 +282,21 @@ export function CopilotPanel({
         >
           <div className="flex min-w-0 items-center gap-2.5">
             {compactHeader ? (
-              <Sparkle size={16} weight="regular" aria-hidden="true" />
+              <Sparkle size={18} weight="regular" aria-hidden="true" fill={`url(#${tabPrefix}-sparkle)`}>
+                <defs>
+                  <linearGradient id={`${tabPrefix}-sparkle`} x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#4f88e8" />
+                    <stop offset="100%" stopColor="#d970bd" />
+                  </linearGradient>
+                </defs>
+              </Sparkle>
             ) : (
               <HuskyAvatar size="header" mood={isComputing ? "working" : nodPulse ? "nod" : "calm"} />
             )}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="margin-assistant-name font-display truncate text-[13.5px] font-semibold leading-tight">
-                  {compactHeader ? "Assistant" : "Husky Assistant"}
+                  {compactHeader ? "AI Assistant" : "Husky Assistant"}
                 </span>
                 {!compactHeader && (
                   <button
@@ -301,6 +320,17 @@ export function CopilotPanel({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            {compactHeader && onHide && (
+              <button
+                type="button"
+                onClick={onHide}
+                aria-label="Hide AI Assistant"
+                title="Hide AI Assistant"
+                className="margin-assistant-hide"
+              >
+                <SidebarSimple size={18} weight="duotone" aria-hidden="true" />
+              </button>
+            )}
             {!compactHeader && (
               <button
                 type="button"

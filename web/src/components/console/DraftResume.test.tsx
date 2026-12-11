@@ -21,7 +21,7 @@ it("restores both unfinished drafts only to their original email and clears a di
   const edited = "Hi,\n\nFirst staff paragraph.\n\nSecond staff paragraph.\n\nBest wishes,\nHusky Help Desk";
   await user.clear(draft);
   await user.paste(edited);
-  await user.click(screen.getByRole("button", { name: /^Reply$/ }));
+  await user.click(screen.getByRole("button", { name: /^Reply manually$/ }));
   await user.type(screen.getByRole("textbox", { name: "Outlook reply composer" }), "Maya manual edit");
   await back();
   draft = await select(sophie);
@@ -62,7 +62,7 @@ it("keeps drafts and the selected reader isolated when the mailbox connection ch
   const draft = await screen.findByRole("textbox", { name: "Reply draft" });
   await user.clear(draft);
   await user.type(draft, "First mailbox");
-  await user.click(screen.getByRole("button", { name: /^Reply$/ }));
+  await user.click(screen.getByRole("button", { name: /^Reply manually$/ }));
   await user.type(screen.getByRole("textbox", { name: "Outlook reply composer" }), "Private to first mailbox");
 
   rerender(<AppShell clientOverride={new DemoFixtureClient()} initialView="inbox" />);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ApiClientError, type CopilotApiClient } from "../../adapters/api/types";
@@ -161,7 +161,10 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
     );
 
     const line = await screen.findByRole("status", { name: "Triage" });
-    expect(line).toHaveTextContent(/Needs Staff.*Registrar \/ ISS \(International\)/);
+    expect(within(line).getByText("Needs Staff")).toBeVisible();
+    expect(within(line).getByRole("group", { name: "Offices" })).toBeVisible();
+    expect(within(line).getByText("Registrar", { exact: true })).toBeVisible();
+    expect(within(line).getByText("ISS (International)", { exact: true })).toBeVisible();
     expect(line).toHaveTextContent("High priority");
     expect(screen.getByText("2 hidden")).toBeInTheDocument();
     expect(screen.getByText("3 prior")).toBeInTheDocument();

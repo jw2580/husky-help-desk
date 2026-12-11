@@ -154,3 +154,11 @@ web/src/components/console/
 4. **Console UI.** Exercise navigation, filters, message actions, demo replies, incoming email highlights, redacted reading, direct Demo/Live switching and the responsive AI draft entry in `web/src/components/console/ConsoleApp.test.tsx` (AC-M3-05 through AC-M3-08, AC-M3-14, AC-M3-16, AC-M3-17, AC-M3-20 and AC-M3-21). Cover AC-M3-15 with the API, CLI and web history-summary tests. Exercise draft restoration and mailbox isolation in `DraftResume.test.tsx` (AC-M3-18), and the framed, snapshot, external and unsafe source cases in `PolicySource.test.tsx` (AC-M3-19). Visually check menu stacking, summary contrast and halo, the frosted AI action and its title sparkle in both themes and wide/compact layouts, including reduced motion.
 5. **Slice 5 — `Dockerfile`, `docker-compose.yml`, `.env.example` & Dual Build**: `python3 -m unittest discover`, `npm --prefix web run test`, `npm --prefix web run build`, `npm --prefix web run build:ext`, and manifest checks (`AC-M3-08`, `AC-M3-09`).
 6. **Pending tests.** Exercise cross-page selection in `web/src/components/console/ConsoleApp.test.tsx`. Use the same expected KPI, queue and search results in `tests/test_insights.py`, `tests/test_api.py` and the Demo adapter tests where each operation is exposed.
+
+### Sorting information hierarchy
+
+- **AC-M3-TRIAGE-01:** Mail and standalone Copilot display the effective Decision as a prominent, text-labelled semantic indicator; high urgency, when applicable, has a distinct priority indicator.
+- **AC-M3-TRIAGE-02:** Non-refused records display each unique responsible Office separately under an Offices label, wrapping on narrow screens. Refused records continue to hide Office information.
+- **AC-M3-TRIAGE-03:** Existing review status and effective routing values remain unchanged; no pipeline or API changes are required.
+
+Verify the decision and priority indicators, separate Office labels, refusal handling and effective routing in `web/src/components/copilot/CopilotPanel.test.tsx`; exercise the shared triage display in Mail with `web/src/components/console/ConsoleApp.test.tsx`.

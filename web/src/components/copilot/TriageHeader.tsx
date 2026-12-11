@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ClockCounterClockwise, LockKey } from "@phosphor-icons/react";
+import { ClockCounterClockwise, Flag, LockKey } from "@phosphor-icons/react";
 import { EmailSummary, StudentRequests } from "./EmailIntake";
 import {
   countPrivateDataItems,
@@ -21,17 +21,44 @@ export function TriageLine({ record }: { record: EmailRecord }) {
   }[decision];
 
   return (
-    <div role="status" aria-label="Triage" className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px]">
-      <DecisionSealIcon decision={decision} className="h-5 w-5" />
-      <span className="font-semibold text-[var(--ink-primary)]">{label}</span>
+    <div
+      role="status"
+      aria-label="Triage"
+      className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span
+          className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-semibold leading-4"
+          style={{
+            background: `var(--${decision}-bg)`,
+            borderColor: `var(--${decision}-border)`,
+            color: `var(--${decision}-ink)`,
+          }}
+        >
+          <DecisionSealIcon decision={decision} className="h-5 w-5 !bg-transparent !shadow-none [&>svg]:h-[18px] [&>svg]:w-[18px]" />
+          <span>{label}</span>
+        </span>
+        {decision === "human" && record.escalation_brief.urgency === "high" && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium leading-4 text-[var(--human-ink)]">
+            <Flag weight="fill" className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            High priority
+          </span>
+        )}
+        {record.review_status !== "pending" && (
+          <span className="text-[11px] capitalize leading-4 text-[var(--ink-muted)]">{record.review_status}</span>
+        )}
+      </div>
       {decision !== "refused" && (
-        <span className="text-[var(--ink-secondary)]">· {offices.map((office) => OFFICE_LABELS[office]).join(" / ")}</span>
-      )}
-      {decision === "human" && record.escalation_brief.urgency === "high" && (
-        <span className="text-[11px] font-medium text-[var(--human-ink)]">· High priority</span>
-      )}
-      {record.review_status !== "pending" && (
-        <span className="text-[11px] capitalize text-[var(--ink-muted)]">· {record.review_status}</span>
+        <div role="group" aria-label="Offices" className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium leading-4 text-[var(--ink-secondary)]">Offices</span>
+          <div className="flex flex-wrap gap-1">
+            {offices.map((office) => (
+              <span key={office} className="rounded-md border px-2 py-0.5 text-xs font-medium leading-4 text-[var(--ink-primary)]" style={{ borderColor: "var(--divider)", background: "var(--bg-subtle)" }}>
+                {OFFICE_LABELS[office]}
+              </span>
+            ))}
+          </div>
+        </div>
       )}
     </div>
   );

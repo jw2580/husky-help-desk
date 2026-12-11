@@ -279,14 +279,15 @@ def answer_followup(
 
     verified = verified_policies(selected, supported)
     needs_human = draft["needs_human"] or bool(left_out) or not verified
-    answer = referral
+    policy_limit = "The available UW policies do not fully answer this question. " + referral
+    answer = referral if verified else policy_limit
     cited = []
     if verified:
         try:
             answer = grounded_chat_answer(combined_question, [p["text"] for p in verified])
             cited = [_policy_ref(p) for p in verified]
             if needs_human:
-                answer += " " + referral
+                answer += " " + policy_limit
         except (ValueError, ConnectionError, ollama.ResponseError, TransportError):
             needs_human = True
     return {

@@ -476,6 +476,70 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(refused.status_code, 200)
         self.assertEqual(refused.json()["decision"], "refused")
 
+    def test_live_followup_uses_local_chat_with_policy_and_redacted_email_and_question(self):
+        record = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
+        question = ("I am River Walsh, student ID 2998765, phone 206-555-0199, "
+                    "email river.walsh@example.com. How much does it cost?")
+        outputs = [
+            {"names": ["River Walsh"], "student_numbers": ["2998765"],
+             "phones": ["206-555-0199"], "emails": ["river.walsh@example.com"], "uw_terms": []},
+            {"decision": "answered"},
+            {"policy_numbers": [1], "evidence": [SAMPLE_POLICIES[0]["text"]]},
+            {"answer": SAMPLE_POLICIES[0]["text"], "needs_human": False},
+        ]
+        with patch.dict(os.environ, {}, clear=True), patch("ollama.generate", side_effect=[
+            {"response": json.dumps(value)} for value in outputs
+        ]) as generate, patch("ollama.chat", return_value={"message": {"content": json.dumps(
+            {"passages": [SAMPLE_POLICIES[0]["text"]]}
+        )}}) as chat, patch("httpx.post") as remote:
+            response = self.client.post(f"/api/emails/{record['id']}/followup", json={"question": question})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["decision"], "answered")
+        self.assertEqual(response.json()["answer"], SAMPLE_POLICIES[0]["text"])
+        self.assertEqual(response.json()["policies"][0]["id"], "transcripts")
+        chat.assert_called_once()
+        self.assertEqual(chat.call_args.kwargs["model"], "llama3.2")
+        messages = chat.call_args.kwargs["messages"]
+        self.assertEqual([m["role"] for m in messages], ["system", "user"])
+        payload = json.loads(messages[1]["content"])
+        self.assertIn(record["redacted_text"], payload["question"])
+        self.assertEqual(payload["verified_passages"], [SAMPLE_POLICIES[0]["text"]])
+        # Privacy sees raw staff input locally; all later model calls see placeholders only.
+        downstream = json.dumps(messages) + json.dumps([c.kwargs for c in generate.call_args_list[1:]])
+        for hidden in ("River Walsh", "2998765", "206-555-0199", "river.walsh@example.com", "Sam Lee"):
+            self.assertNotIn(hidden, downstream)
+            self.assertNotIn(hidden, response.json()["answer"])
+        for placeholder in ("[NAME]", "[STUDENT_NUMBER]", "[PHONE]", "[EMAIL]"):
+            self.assertIn(placeholder, downstream)
+        remote.assert_not_called()
+
+    def test_live_followup_explicitly_explains_missing_policy_evidence(self):
+        record = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
+        outputs = [
+            {"names": [], "student_numbers": [], "phones": [], "emails": [], "uw_terms": []},
+            {"decision": "answered"},
+            {"policy_numbers": [], "evidence": []},
+        ]
+        with patch.dict(os.environ, {}, clear=True), patch("ollama.generate", side_effect=[
+            {"response": json.dumps(value)} for value in outputs
+        ]), patch("ollama.chat") as chat:
+            response = self.client.post(f"/api/emails/{record['id']}/followup",
+                                        json={"question": "Does UW offer a pet grooming subsidy?"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["decision"], "human")
+        self.assertIn("policies", response.json()["answer"].lower())
+        self.assertIn("not fully answer", response.json()["answer"])
+        self.assertEqual(response.json()["policies"], [])
+        chat.assert_not_called()
+
+    def test_live_followup_stops_before_answering_when_privacy_fails(self):
+        record = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
+        with patch("ollama.generate", return_value={"response": "{}"}), patch("ollama.chat") as chat:
+            response = self.client.post(f"/api/emails/{record['id']}/followup",
+                                        json={"question": "I am River Walsh. How much is a transcript?"})
+        self.assertEqual(response.status_code, 503)
+        chat.assert_not_called()
+
     def test_timeout_during_analyze_returns_200_with_persisted_human_fallback(self):
         """AC-M1-12"""
         def failing_pipeline(question, policies):

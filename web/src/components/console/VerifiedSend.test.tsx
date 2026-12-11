@@ -5,11 +5,20 @@ import { DemoFixtureClient } from "../../adapters/api/demo";
 import type { DraftVerifyResponse } from "../../types/domain";
 import { AppShell } from "./AppShell";
 
-it("requires supported verification of the current draft, disables on edits and errors, and records only explicit demo send", async () => {
+it.each(["demo", "http"] as const)("%s: requires current verification and returns to Inbox after simulated send", async (mode) => {
   const user = userEvent.setup();
-  const client = new DemoFixtureClient();
-  const verify = vi.spyOn(client, "verifyDraft");
-  const sendSpy = vi.spyOn(client, "recordSandboxReply");
+  const fixture = new DemoFixtureClient();
+  // The Live client has no sandbox-send method; its existing API seam is mocked offline.
+  const client = mode === "demo" ? fixture : new Proxy(fixture, {
+    get(target, key) {
+      if (key === "mode") return "http";
+      if (key === "recordSandboxReply") return undefined;
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const verify = vi.spyOn(fixture, "verifyDraft");
+  const sendSpy = vi.spyOn(fixture, "recordSandboxReply");
   render(<AppShell clientOverride={client} initialView="inbox" />);
   const inbox = within(screen.getByRole("listbox", { name: "Inbox messages" }));
   await user.click(await inbox.findByRole("option", { name: /Official transcript cost/i }));
@@ -57,11 +66,11 @@ it("requires supported verification of the current draft, disables on edits and 
   await waitFor(() => expect(send).toBeEnabled());
   expect(sendSpy).not.toHaveBeenCalled();
   await user.click(send);
-  expect(sendSpy).toHaveBeenCalledTimes(1);
+  expect(sendSpy).toHaveBeenCalledTimes(mode === "demo" ? 1 : 0);
   expect(screen.queryByText("Reply recorded (sandbox)")).not.toBeInTheDocument();
   expect(send).toBeDisabled();
   expect(screen.getByRole("listbox", { name: "Inbox messages" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Reading pane" })).toBeNull();
   await user.click(send);
-  expect(sendSpy).toHaveBeenCalledTimes(1);
+  expect(sendSpy).toHaveBeenCalledTimes(mode === "demo" ? 1 : 0);
 });

@@ -1,147 +1,78 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowElbowDownLeft, Check, CircleNotch, Flag } from "@phosphor-icons/react";
+import { ArrowElbowDownLeft, Check, CircleNotch, PaperPlaneTilt, ShieldCheck } from "@phosphor-icons/react";
 import type { Decision } from "../../types/domain";
-import { ProofShieldGlyph } from "./AssistantIcons";
 
 interface ActionBarProps {
   decision: Decision;
   verifying: boolean;
   verified?: boolean;
+  demoSend?: boolean;
+  sent?: boolean;
   canInsert: boolean;
-  reviewOpen: boolean;
   savingReview?: boolean;
   onInsert: () => void;
   onVerify: () => void;
   onDismissRefused?: () => void;
-  onToggleReview: () => void;
 }
 
-export function ActionBar({
-  decision,
-  verifying,
-  verified = false,
-  canInsert,
-  reviewOpen,
-  savingReview = false,
-  onInsert,
-  onVerify,
-  onDismissRefused,
-  onToggleReview,
+export function ActionBar({ decision, verifying, verified = false, demoSend = false,
+  sent = false, canInsert, savingReview = false, onInsert, onVerify, onDismissRefused,
 }: ActionBarProps) {
   const [insertedPulse, setInsertedPulse] = useState(false);
   const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
-    };
+  useEffect(() => () => {
+    if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
   }, []);
-
   const isRefused = decision === "refused";
-  const insertLabel = isRefused ? "Insert Refusal" : "Insert into Outlook";
-
-  const handleInsertClick = () => {
+  const disabled = !canInsert || (demoSend && (!verified || verifying || sent));
+  const label = demoSend ? "Send" : isRefused ? "Insert Refusal" : "Insert into Outlook";
+  const handleClick = () => {
+    if (disabled) return;
     onInsert();
+    if (demoSend) return;
     setInsertedPulse(true);
     if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
     pulseTimerRef.current = setTimeout(() => setInsertedPulse(false), 1150);
   };
-
   return (
-    <footer
-      className="flex items-center gap-2 border-t px-3 py-2.5"
-      style={{ borderColor: "var(--divider)" }}
-    >
-      <button
-        type="button"
-        disabled={!canInsert}
-        onClick={handleInsertClick}
-        aria-label={insertLabel}
-        className={`${
-          isRefused ? "" : "apple-btn-primary"
-        } inline-flex h-[36px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-45`}
-        style={
-          isRefused
-            ? {
-                background: "var(--refused-ink)",
-                boxShadow: "0 1px 2px rgba(180, 35, 24, 0.25)",
-              }
-            : undefined
-        }
-        title="Inserts draft into Outlook Reply composer — never sends automatically"
-      >
-        {insertedPulse ? (
-          <span className="inline-flex items-center gap-1.5">
-            <Check weight="bold" className="h-4 w-4 shrink-0" />
-            Inserted
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5">
-            <ArrowElbowDownLeft weight="duotone" className="h-4 w-4 shrink-0" />
-            {insertLabel}
-          </span>
-        )}
-      </button>
-
-      {isRefused && onDismissRefused && (
-        <button
-          type="button"
-          disabled={savingReview}
-          onClick={onDismissRefused}
-          className="apple-btn-secondary inline-flex h-[36px] cursor-pointer items-center justify-center rounded-[9px] px-3 text-[12.5px] font-medium disabled:opacity-45"
-          title="Mark blocked request handled without sending a reply"
-        >
-          Dismiss
+    <footer translate="no" lang="en" className="notranslate flex flex-col items-stretch gap-3 border-t px-3 py-3" style={{ borderColor: "var(--divider)" }}>
+      {(demoSend || !isRefused) && (
+        <button type="button" disabled={verifying || !canInsert} onClick={onVerify}
+          className="apple-btn-secondary inline-flex h-[48px] cursor-pointer items-center justify-center gap-2 rounded-[10px] px-4 text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-45"
+          style={{
+            minHeight: 48,
+            fontSize: 15,
+            background: "var(--accent-soft)",
+            border: "1px solid var(--accent-border)",
+            color: "var(--uw-purple)",
+            boxShadow: "0 1px 2px rgba(31, 26, 36, 0.06)",
+          }}
+          title="Check every sentence against official UW policies">
+          {verifying ? <CircleNotch weight="regular" size={22} className="shrink-0 animate-spin" /> : <ShieldCheck weight="regular" size={22} className="shrink-0" aria-hidden="true" />}
+          {verifying ? "Checking…" : "Verify Draft"}
         </button>
       )}
-
-      {!isRefused && (
-        <button
-          type="button"
-          disabled={verifying || !canInsert}
-          onClick={onVerify}
-          className="apple-btn-secondary inline-flex h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-medium disabled:cursor-not-allowed disabled:opacity-45"
-          style={
-            verified && !verifying
-              ? {
-                  boxShadow:
-                    "inset 0 0 0 1px var(--answered-border), var(--shadow-control)",
-                }
-              : undefined
-          }
-          title="Check every sentence against official UW policies"
-        >
-          {verifying ? (
-            <CircleNotch weight="duotone" className="h-4 w-4 animate-spin" style={{ color: "var(--uw-purple)" }} />
-          ) : (
-            <span className="inline-flex" style={{ color: "var(--answered-ink)" }}>
-              <ProofShieldGlyph className="h-4 w-4" />
-            </span>
-          )}
-          <span style={{ color: verified && !verifying ? "var(--answered-ink)" : undefined }}>
-            {verifying ? "Checking…" : "Verify Draft"}
-          </span>
-        </button>
-      )}
-
-      <button
-        type="button"
-        onClick={onToggleReview}
-        aria-label="Flag / Override"
-        aria-expanded={reviewOpen}
-        className="apple-btn-secondary inline-flex h-[36px] w-[36px] shrink-0 cursor-pointer items-center justify-center rounded-[9px]"
-        style={
-          reviewOpen
-            ? {
-                background: "var(--bg-selected-tint)",
-                color: "var(--uw-purple)",
-              }
-            : undefined
-        }
-        title="Approve, flag, or override triage"
-      >
-        <Flag weight="duotone" className="h-4 w-4" />
+      <button type="button" disabled={disabled} onClick={handleClick} aria-label={label}
+        className="apple-btn-primary inline-flex h-[48px] cursor-pointer items-center justify-center gap-2 rounded-[10px] px-4 text-[15px] font-semibold disabled:cursor-not-allowed"
+        style={{
+          minHeight: 48,
+          fontSize: 15,
+          background: disabled
+            ? "color-mix(in srgb, var(--ink-muted) 20%, var(--bg-control))"
+            : "var(--btn-primary-bg)",
+          color: disabled ? "var(--ink-muted)" : "#ffffff",
+          border: disabled ? "1px solid var(--border-strong)" : "1px solid var(--btn-primary-bg)",
+          boxShadow: disabled ? "none" : "var(--btn-primary-shadow)",
+        }}
+        title={demoSend ? "Record reply in the demo mailbox; no email is sent" : "Insert draft into Outlook Reply composer"}>
+        {demoSend ? <PaperPlaneTilt weight="regular" size={22} className="shrink-0" /> : insertedPulse ? <Check className="h-4 w-4" /> : <ArrowElbowDownLeft className="h-4 w-4" />}
+        {demoSend ? (sent ? "Sent" : "Send") : insertedPulse ? "Inserted" : label}
       </button>
+      {!demoSend && isRefused && onDismissRefused && (
+        <button type="button" disabled={savingReview} onClick={onDismissRefused}
+          className="apple-btn-secondary h-[36px] rounded-[9px] text-[12.5px] disabled:opacity-45"
+          title="Mark blocked request handled without sending a reply">Dismiss</button>
+      )}
     </footer>
   );
 }

@@ -285,7 +285,7 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
     await screen.findByText("Needs Staff");
 
     // Review override popover
-    await user.click(screen.getByRole("button", { name: /Flag \/ Override/i }));
+    await user.click(screen.getByRole("button", { name: /^Review$/i }));
     await user.selectOptions(screen.getByLabelText(/Review status/i), "flagged");
     await user.type(screen.getByLabelText(/Review note/i), "Route to ISS");
     await user.click(screen.getByRole("button", { name: /Save review/i }));
@@ -375,7 +375,7 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
     expect(screen.queryByRole("link", { name: "Malicious Policy" })).not.toBeInTheDocument();
 
     // Review popover closes automatically when switching emails.
-    await user.click(screen.getByRole("button", { name: /Flag \/ Override/i }));
+    await user.click(screen.getByRole("button", { name: /^Review$/i }));
     expect(screen.getByRole("dialog", { name: /Flag or override triage/i })).toBeInTheDocument();
     act(() => {
       adapter.setActiveEmail({ ...CROSS_OFFICE_EMAIL, subject: "Next email" });

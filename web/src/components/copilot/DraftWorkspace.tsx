@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowCounterClockwise,
-  ArrowLineDown,
   ArrowUUpLeft,
   ArrowUpRight,
   CaretDown,
@@ -32,7 +31,6 @@ interface DraftWorkspaceProps {
   draftDirty: boolean;
   onChangeDraft: (text: string) => void;
   onResetDraft: () => void;
-  onPullFromComposer?: () => void;
   dualLanguage: boolean;
   loadingNative: boolean;
   onToggleDualLanguage: (enabled: boolean) => void;
@@ -60,7 +58,6 @@ export function DraftWorkspace({
   draftDirty,
   onChangeDraft,
   onResetDraft,
-  onPullFromComposer,
   dualLanguage,
   loadingNative,
   onToggleDualLanguage,
@@ -285,18 +282,6 @@ export function DraftWorkspace({
               </button>
             )}
 
-            {onPullFromComposer && !isRefused && (
-              <button
-                type="button"
-                onClick={onPullFromComposer}
-                aria-label="Pull draft from Outlook composer"
-                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[7px] transition-colors hover:bg-[var(--bg-hover)]"
-                style={{ color: "var(--ink-muted)" }}
-                title="Pull draft from Outlook Reply composer"
-              >
-                <ArrowLineDown weight="duotone" className="h-4 w-4" />
-              </button>
-            )}
 
             {draftDirty && !isRefused && (
               <button

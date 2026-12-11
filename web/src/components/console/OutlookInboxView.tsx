@@ -3,14 +3,12 @@ import {
   ArrowBendUpLeft,
   ArrowLeft,
   ChartBar,
-  Check,
   CheckCircle,
   ClockCounterClockwise,
   DotsThree,
   DownloadSimple,
   EnvelopeSimple,
   LockKey,
-  PaperPlaneTilt,
   Sparkle,
   UploadSimple,
   WarningOctagon,
@@ -201,19 +199,7 @@ export function OutlookInboxView({
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const [redactedView, setRedactedView] = useState(false);
-  const [composerExpanded, setComposerExpanded] = useState(false);
-  const [composerText, setComposerTextState] = useState("");
-  const composerFingerprint = useRef<string | undefined>(undefined);
   const pendingReply = useRef<number | null>(null);
-  const setComposerText = useCallback((text: string) => {
-    const key = composerFingerprint.current;
-    if (key) {
-      if (text.length) drafts.manual.set(key, text);
-      else drafts.manual.delete(key);
-    }
-    setComposerTextState(text);
-  }, [drafts]);
-  const [justInserted, setJustInserted] = useState(false);
   const [sentNotice, setSentNotice] = useState(false);
 
 
@@ -232,12 +218,10 @@ export function OutlookInboxView({
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const messageContentRef = useRef<HTMLDivElement | null>(null);
-  const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const replyButtonRef = useRef<HTMLButtonElement | null>(null);
   const aiDraftButtonRef = useRef<HTMLButtonElement | null>(null);
   const selectedIdRef = useRef<number | null>(selectedId);
   selectedIdRef.current = selectedId;
-  const insertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastImportTrigger = useRef(importTrigger);
   const lastNewEmailTrigger = useRef(newEmailTrigger);
 
@@ -253,33 +237,16 @@ export function OutlookInboxView({
     });
   };
 
-  const focusReplyComposer = useCallback(() => {
-    setComposerExpanded(true);
-    setNarrowPane("reading");
-    requestAnimationFrame(() => composerRef.current?.focus());
-  }, []);
+  const focusReplyEditor = useCallback(() => {
+    if (!copilotOpen) onToggleCopilot();
+    setNarrowPane("assistant");
+    setDraftRequest(previous => ({ tab: "draft", seq: (previous?.seq ?? 0) + 1 }));
+  }, [copilotOpen, onToggleCopilot]);
 
-  const mailAdapter = useMemo(
-    () =>
-      new MockInboxAdapter(null, (text) => {
-        focusReplyComposer();
-        setComposerText(text);
-        setSentNotice(false);
-        setJustInserted(true);
-        if (insertTimerRef.current) clearTimeout(insertTimerRef.current);
-        insertTimerRef.current = setTimeout(() => setJustInserted(false), 1200);
-      }),
-    [focusReplyComposer, setComposerText],
-  );
-
-  useEffect(() => {
-    mailAdapter.setComposerState({ open: selectedId !== null, text: composerText });
-  }, [selectedId, composerText, mailAdapter]);
-
-  useEffect(() => {
-    return () => {
-      if (insertTimerRef.current) clearTimeout(insertTimerRef.current);
-    };
+  const mailAdapter = useMemo(() => {
+    const adapter = new MockInboxAdapter(null);
+    adapter.setComposerState({ open: false });
+    return adapter;
   }, []);
 
   useEffect(() => {
@@ -383,16 +350,10 @@ export function OutlookInboxView({
   const activeKey = activeRecord ? emailClientKey(activeRecord) : null;
 
   useLayoutEffect(() => {
-    const key = activeRecord?.fingerprint;
-    composerFingerprint.current = key;
-    const saved = key ? drafts.manual.get(key) : undefined;
-    setComposerTextState(saved ?? "");
-    setComposerExpanded(saved !== undefined);
     if (activeRecord && pendingReply.current === activeRecord.id) {
       pendingReply.current = null;
-      focusReplyComposer();
+      focusReplyEditor();
     }
-    setJustInserted(false);
     setSentNotice(false);
     setRedactedView(false);
     if (!activeRecord) {
@@ -406,7 +367,7 @@ export function OutlookInboxView({
       body: activeRecord.body,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeKey, activeRecord?.fingerprint, mailAdapter, focusReplyComposer, drafts]);
+  }, [activeKey, activeRecord?.fingerprint, mailAdapter]);
 
   const hydratedRecord = useMemo<AnalyzeEmailResponse | null>(() => {
     if (!activeRecord) return null;
@@ -510,7 +471,7 @@ export function OutlookInboxView({
 
   const replyToMessage = (id: number) => {
     openEmail(id);
-    if (activeRecord?.id === id) focusReplyComposer();
+    if (activeRecord?.id === id) focusReplyEditor();
     else pendingReply.current = id;
   };
 
@@ -1090,9 +1051,7 @@ export function OutlookInboxView({
                           <button
                             type="button"
                             ref={replyButtonRef}
-                            onClick={focusReplyComposer}
-                            aria-expanded={composerExpanded}
-                            aria-controls="sandbox-reply"
+                            onClick={showAIDraft}
                             className="apple-btn-secondary inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium"
                             title="Write a reply manually"
                           >
@@ -1126,127 +1085,7 @@ export function OutlookInboxView({
                 </article>
               </div>
 
-              <div
-                id="sandbox-reply"
-                hidden={!composerExpanded}
-                className="mt-auto shrink-0 border-t px-5 py-3 sm:px-6"
-                style={{
-                  borderColor: "var(--divider)",
-                  background: "var(--bg-subtle)",
-                }}
-              >
-                <div
-                  className="apple-card overflow-hidden"
-                  style={{
-                    boxShadow: justInserted
-                      ? "0 0 0 1.5px var(--uw-purple), var(--shadow-card)"
-                      : "var(--shadow-card)",
-                  }}
-                >
-                  <div
-                    className="flex items-center justify-between border-b px-3.5 py-1.5 text-[11.5px]"
-                    style={{
-                      background: "var(--bg-subtle-solid)",
-                      borderColor: "var(--border-hairline)",
-                      color: "var(--ink-secondary)",
-                    }}
-                  >
-                    <span className="truncate">
-                      Reply to <strong style={{ color: "var(--ink-primary)" }}>{activeRecord.email_id}</strong>
-                    </span>
-                    {justInserted && (
-                      <span
-                        className="inline-flex shrink-0 items-center gap-1 font-medium"
-                        style={{ color: "var(--answered-ink)" }}
-                      >
-                        <Check weight="bold" className="h-3.5 w-3.5" />
-                        Inserted
-                      </span>
-                    )}
-                  </div>
 
-                  <textarea
-                    ref={composerRef}
-                    aria-label="Outlook reply composer"
-                    rows={4}
-                    value={composerText}
-                    onChange={(e) => {
-                      setComposerText(e.target.value);
-                      setSentNotice(false);
-                    }}
-                    placeholder="Write a reply…"
-                    className="hhd-scroll block w-full resize-y border-0 bg-transparent px-3.5 py-2.5 text-[13px] leading-[1.6] outline-none"
-                    style={{ color: "var(--ink-primary)" }}
-                  />
-
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2"
-                    style={{ borderColor: "var(--border-hairline)" }}
-                  >
-                    <div className="flex items-center gap-2">
-                      {apiClient.recordSandboxReply && (
-                        <button
-                          type="button"
-                          disabled={!composerText.trim() || sentNotice}
-                          onClick={() => {
-                            if (selectedId === null) return;
-                            const updated = apiClient.recordSandboxReply?.(selectedId);
-                            if (!updated) return;
-                            drafts.manual.delete(updated.fingerprint);
-                            drafts.assistant.delete(updated.fingerprint);
-                            setItems((rows) => rows.map((row) => row.id === updated.id ? updated : row));
-                            setDetail((current) => current?.id === updated.id ? { ...current, ...updated } : current);
-                            setSentNotice(true);
-                          }}
-                          className="apple-btn-primary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-semibold disabled:opacity-45"
-                        >
-                          <PaperPlaneTilt weight="duotone" className="h-4 w-4" />
-                          Send (demo)
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setComposerText("");
-                          setSentNotice(false);
-                          setJustInserted(false);
-                          setComposerExpanded(false);
-                          replyButtonRef.current?.focus();
-                        }}
-                        className="h-8 cursor-pointer rounded-[8px] px-2.5 text-[12px] transition-colors hover:bg-[var(--bg-hover)]"
-                        style={{ color: "var(--ink-muted)" }}
-                      >
-                        Discard
-                      </button>
-                    </div>
-                    <span className="text-[11px]" style={{ color: "var(--ink-muted)" }}>
-                      {sentNotice ? (
-                        <span className="inline-flex items-center gap-2">
-                          <span style={{ color: "var(--answered-ink)" }}>
-                            Reply recorded (sandbox)
-                          </span>
-                          {visibleItems.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const idx = visibleItems.findIndex((r) => r.id === selectedId);
-                                const next = visibleItems[(idx + 1) % visibleItems.length];
-                                if (next) openEmail(next.id);
-                              }}
-                              className="cursor-pointer font-medium hover:underline"
-                              style={{ color: "var(--uw-purple)" }}
-                            >
-                              Next email →
-                            </button>
-                          )}
-                        </span>
-                      ) : !apiClient.recordSandboxReply && (
-                        "Replies are never sent automatically"
-                      )}
-                    </span>
-                  </div>
-                </div>
-              </div>
             </div>
           )}
         </section>
@@ -1278,7 +1117,19 @@ export function OutlookInboxView({
               hydratedRecord={hydratedRecord}
               editedDrafts={drafts.assistant}
               onRecordMutated={handleRecordMutated}
-              liveComposerText={composerExpanded ? composerText : null}
+              demoSent={sentNotice}
+              onSendDemo={apiClient.recordSandboxReply ? () => {
+                if (selectedId === null || sentNotice) return false;
+                const updated = apiClient.recordSandboxReply?.(selectedId);
+                if (!updated) return false;
+                drafts.manual.delete(updated.fingerprint);
+                drafts.assistant.delete(updated.fingerprint);
+                setItems(rows => rows.map(row => row.id === updated.id ? updated : row));
+                setDetail(current => current?.id === updated.id ? { ...current, ...updated } : current);
+                setSentNotice(true);
+                backToInbox();
+                return true;
+              } : undefined}
               compactHeader
               onHide={hideAssistant}
               requestedTab={draftRequest}

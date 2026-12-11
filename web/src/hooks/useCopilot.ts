@@ -478,6 +478,7 @@ export function useCopilot(
     verifyAbortRef.current = controller;
     const seq = ++verifySeqRef.current;
     setVerifying(true);
+    setPreSendStale(true);
     try {
       const policyIds = record?.escalation_brief.policy_links
         .map((p) => p.id)

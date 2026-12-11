@@ -46,6 +46,8 @@ export interface CopilotPanelProps {
   editedDrafts?: Map<string, string>;
   onRecordMutated?: (updated: EmailRecord) => void;
   liveComposerText?: string | null;
+  onSendDemo?: () => boolean;
+  demoSent?: boolean;
   compactHeader?: boolean;
   onHide?: () => void;
   hasReadingPane?: boolean;
@@ -153,6 +155,8 @@ export function CopilotPanel({
   editedDrafts,
   onRecordMutated,
   liveComposerText,
+  onSendDemo,
+  demoSent = false,
   compactHeader = false,
   onHide,
   hasReadingPane = false,
@@ -224,7 +228,9 @@ export function CopilotPanel({
     setActiveTab(requestedTab.tab);
     setReviewOpen(false);
     const frame = requestAnimationFrame(() => {
-      const tab = document.getElementById(`${tabPrefix}-${requestedTab.tab}`);
+      const tab = requestedTab.tab === "draft"
+        ? panelRef.current?.querySelector<HTMLTextAreaElement>('[aria-label="Reply draft"]') ?? document.getElementById(`${tabPrefix}-draft`)
+        : document.getElementById(`${tabPrefix}-${requestedTab.tab}`);
       (tab ?? panelRef.current)?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
@@ -599,6 +605,7 @@ export function CopilotPanel({
                   role="tabpanel" id={`${tabPrefix}-panel-draft`} aria-labelledby={`${tabPrefix}-draft`}
                   className="hhd-scroll flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-2.5"
                 >
+                <button type="button" className="self-end px-3 py-1 text-[12px]" onClick={() => setReviewOpen(v => !v)} aria-expanded={reviewOpen}>Review</button>
                   <DraftWorkspace
                     record={copilot.record}
                     effectiveDecision={effectiveDecision}
@@ -606,7 +613,6 @@ export function CopilotPanel({
                     draftDirty={copilot.draftDirty}
                     onChangeDraft={copilot.setDraftText}
                     onResetDraft={copilot.resetDraft}
-                    onPullFromComposer={() => void copilot.pullFromComposer()}
                     dualLanguage={copilot.dualLanguage}
                     loadingNative={copilot.loadingNative}
                     onToggleDualLanguage={(val) => void copilot.toggleDualLanguage(val)}
@@ -636,11 +642,16 @@ export function CopilotPanel({
                 <ActionBar
                   decision={effectiveDecision}
                   verifying={copilot.verifying}
-                  verified={Boolean(copilot.preSendResult && !copilot.preSendStale)}
+                  verified={copilot.preSendResult?.status === "supported" && !copilot.preSendStale}
+                  demoSend={Boolean(onSendDemo)}
+                  sent={demoSent}
                   canInsert={Boolean(copilot.draftText.trim())}
-                  reviewOpen={reviewOpen}
                   savingReview={copilot.savingReview}
-                  onInsert={() => void handleInsert()}
+                  onInsert={() => {
+                    if (!onSendDemo) { void handleInsert(); return; }
+                    if (copilot.verifying || copilot.preSendStale || copilot.preSendResult?.status !== "supported" || !copilot.draftText.trim() || demoSent) return;
+                    onSendDemo();
+                  }}
                   onVerify={() => void handleVerify()}
                   onDismissRefused={() =>
                     void copilot.submitReview({
@@ -648,7 +659,6 @@ export function CopilotPanel({
                       note: "Blocked request dismissed without reply.",
                     })
                   }
-                  onToggleReview={() => setReviewOpen((v) => !v)}
                 />
               </>
             )}
@@ -707,9 +717,10 @@ export function CopilotPanel({
                 type="button"
                 onClick={copilot.dismissToast}
                 aria-label="Dismiss notification"
-                className="cursor-pointer opacity-65 hover:opacity-100"
+                className="inline-flex shrink-0 cursor-pointer items-center justify-center opacity-65 hover:opacity-100"
+                style={{ background: "transparent", border: 0, boxShadow: "none", color: "var(--ink-muted)" }}
               >
-                <X weight="duotone" className="h-4 w-4" />
+                <X weight="regular" className="h-4 w-4" aria-hidden="true" />
               </button>
             </motion.div>
           )}

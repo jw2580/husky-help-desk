@@ -162,3 +162,12 @@ web/src/components/console/
 - **AC-M3-TRIAGE-03:** Existing review status and effective routing values remain unchanged; no pipeline or API changes are required.
 
 Verify the decision and priority indicators, separate Office labels, refusal handling and effective routing in `web/src/components/copilot/CopilotPanel.test.tsx`; exercise the shared triage display in Mail with `web/src/components/console/ConsoleApp.test.tsx`.
+
+### Search tests
+
+`web/src/components/console/Search.test.tsx` covers mail and policy search
+(AC-M3-05/06/07): supported fields, case, spaces, Chinese text, special characters,
+no matches, clearing search, filters and switching workspaces.
+
+The 101-message test uses `it.fails` because only the first 100 messages are
+loaded. AC-M3-13 is still pending; change this to `it` when it is implemented.

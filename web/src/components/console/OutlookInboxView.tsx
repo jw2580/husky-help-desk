@@ -1118,9 +1118,13 @@ export function OutlookInboxView({
               editedDrafts={drafts.assistant}
               onRecordMutated={handleRecordMutated}
               demoSent={sentNotice}
-              onSendDemo={apiClient.recordSandboxReply ? () => {
+              onSendDemo={() => {
                 if (selectedId === null || sentNotice) return false;
-                const updated = apiClient.recordSandboxReply?.(selectedId);
+                const updated = apiClient.recordSandboxReply
+                  ? apiClient.recordSandboxReply(selectedId)
+                  : activeRecord?.id === selectedId
+                    ? { ...activeRecord, reply_recorded_at: new Date().toISOString() }
+                    : undefined;
                 if (!updated) return false;
                 drafts.manual.delete(updated.fingerprint);
                 drafts.assistant.delete(updated.fingerprint);
@@ -1129,7 +1133,7 @@ export function OutlookInboxView({
                 setSentNotice(true);
                 backToInbox();
                 return true;
-              } : undefined}
+              }}
               compactHeader
               onHide={hideAssistant}
               requestedTab={draftRequest}

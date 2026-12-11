@@ -3,6 +3,7 @@ import { ArrowUp, ArrowUpRight, CaretRight, LockKey } from "@phosphor-icons/reac
 import type { FollowupMessage } from "../../hooks/useCopilot";
 import { safeExternalUrl } from "../../lib/utils";
 import type { AnalyzeEmailResponse, Office } from "../../types/domain";
+import { HuskyAvatar } from "../brand/HuskyMark";
 
 interface FollowupTabProps {
   record: AnalyzeEmailResponse;
@@ -60,7 +61,8 @@ export function FollowupTab({ effectiveOffice, messages, asking, onSend }: Follo
     <div className="flex h-full min-h-0 flex-col">
       <div className="hhd-scroll flex-1 overflow-y-auto px-3.5 py-3.5">
         {messages.length === 0 ? (
-          <div className="studio-questions flex flex-col items-start gap-1 px-2 py-3">
+          <div className="studio-questions flex flex-col items-center gap-1 px-2 py-3 text-center">
+            <HuskyAvatar size="lg" className="mb-2" />
             <p
               className="mt-1 mb-4 max-w-[260px] text-[12px] leading-relaxed"
               style={{ color: "var(--ink-muted)" }}

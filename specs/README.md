@@ -1,16 +1,16 @@
 # Specifications Index
 
-The Python CLI, local API, Outlook Web side panel, and staff console use the same policy pipeline. The index lists their behavior, acceptance criteria, and verification plans. [Product guide](../README.md)
+The [product guide](../README.md) covers setup and everyday use. These specifications describe the command line, local API, Outlook side panel, and staff console. Live mode uses the Python policy workflow. Demo mode uses sample data and keyword matching.
 
 | ID | File | Type | Status | Summary |
 |---|---|---|---|---|
-| `SPEC-000` | [00-baseline-system.md](00-baseline-system.md) | Baseline Architecture | `Active` | Core CLI pipeline, invariants (`AC-INV-*`), data contracts, and 7 `llm/` seams |
+| `SPEC-000` | [00-baseline-system.md](00-baseline-system.md) | Baseline Architecture | `Active` | Command-line workflow, invariants (`AC-INV-*`), data formats, and module interfaces |
 | `SPEC-002` | [02-m1-core-api-spec.md](02-m1-core-api-spec.md) | Feature Spec (M1) | `Partially implemented` | Email analysis, staff draft verification, storage, reviews, and policy retrieval |
 | `SPEC-003` | [03-m2-outlook-copilot-spec.md](03-m2-outlook-copilot-spec.md) | Feature Spec (M2) | `Partially implemented` | Chrome side panel, Outlook draft insertion, dual-language replies, and Pre-Send Check |
 | `SPEC-004` | [04-m3-web-console-spec.md](04-m3-web-console-spec.md) | Feature Spec (M3) | `Partially implemented` | Chronological mail, message actions, incoming email summaries and highlights, per-email drafts, policy source previews, batch history summary and analysis APIs |
 | `SPEC-005` | [05-email-formatting.md](05-email-formatting.md) | Feature Spec | `Implemented` | Standard greeting and signature for email drafts, insertion, and body-only verification |
 
-## Which paths exercise the live pipeline?
+## Which features use the local model?
 
 | Entry point | What it exercises |
 |---|---|

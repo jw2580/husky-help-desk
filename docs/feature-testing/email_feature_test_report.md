@@ -1,6 +1,8 @@
 # Husky Help Desk — Feature Testing Report
 ## Simulate Incoming Email & Verify Draft
 
+> Archived report from December 11, 2026. For follow-up runs after the fixes, see the [later test results](README.md#recorded-live-runs).
+
 **Project:** TECHIN 509 — Husky Help Desk\
 **Tester:** Huanxin (Sunny) Cheng\
 **Test date:** December 11, 2026 (Pacific time)\

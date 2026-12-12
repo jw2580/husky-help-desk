@@ -1,12 +1,12 @@
-# Phase 3 — Live email feature testing
+# Test email analysis and draft verification with local Ollama
 
-Use these checks to exercise email analysis and draft verification with local Ollama. See [Current integration](#current-integration) for the separate summary tests and their results.
+Run these checks against a temporary inbox. See [Current integration](#current-integration) for the separate summary tests and their results.
 
 ## Files
 
 - `data/my_cases/email_feature_tests.json`: 10 synthetic emails, expected intake/routing/reply properties, and 18 edited-draft verification variants.
 - `tests/live_email_feature_checks.py`: calls the real FastAPI analyze and verify endpoints in-process using TestClient and local Ollama llama3.2, with a fresh temporary SQLite database. No existing inbox/history is modified; no mail is sent.
-- [Manual testing report and screenshot evidence index](email_feature_test_report.md)
+- [Archived test report and screenshot index](email_feature_test_report.md)
 
 ## Run from repository root
 
@@ -18,12 +18,14 @@ python -m pip install -r requirements.txt
 ollama list
 python tests/live_email_feature_checks.py --validate-fixtures
 python tests/live_email_feature_checks.py --case TC01
-python tests/live_email_feature_checks.py --output /tmp/hhd-phase3-results.json
+python tests/live_email_feature_checks.py --output /tmp/hhd-live-results.json
 ```
 
-The runner does not require Vite or a separately running FastAPI server. It forces the two model providers to Ollama and uses llama3.2. Run only with synthetic data and the intended local Ollama service. The optional output file must not exist yet; select a new name for each run. Exit codes: 0 all automated assertions passed, 1 one or more failed/errored, 2 preflight failure.
+You can run the checks without Vite or a separate API server. The runner uses local Ollama with `llama3.2` for both model providers. Use synthetic messages and a new output filename for each run. Exit code `0` means all automated assertions passed, `1` means a check failed or returned an error, and `2` means the environment check failed.
 
-PASS/FAIL checks are expectations, not frozen observations. Original-draft proof is recorded as OBSERVED (or ERROR on request failure); manual inspection remains necessary for semantic summary accuracy, visual highlights, translations and template wording. Reply content assertions use simple case-insensitive substring checks and may flag valid paraphrases. TC10 proof is N/A by design. The runner mirrors UI verification by using retrieved policy IDs when available, otherwise all official policies. It does not assert UI rendering or actual send behavior. Reported model checks may vary across runs and should not overwrite the original manual results.
+The runner compares replies with expected phrases and checks edited drafts against the retrieved policies. If none were retrieved, it checks all official policies. A valid paraphrase can fail a phrase check. Verification of the original draft is recorded as `OBSERVED` or, if the request fails, `ERROR`. TC10 tests a standard refusal, so draft verification is marked `N/A`.
+
+Review summaries, highlights, translations, and wording by hand. These tests do not exercise the browser or send mail. Keep the original results when repeating a run, since model output can vary.
 
 ## Recorded live runs
 
@@ -37,7 +39,7 @@ After the three fixes below, the local `llama3.2` run passed **10 of 10 cases** 
 | TC05 · Reduced course load | The approval request reached staff without the policy link. | The staff handoff cites the reduced course load policy. The reply leaves the decision with International Student Services. |
 | TC08 · Tuition and housing | The model repeated one passage and the draft lost both requested facts. | The draft includes both verified passages once, with the January 22 tuition deadline and $500 housing prepayment. |
 
-The separate CLI blind batch passed all ten cases in an isolated directory. Seven replies included the expected policy text, two referred the student to staff and one refused a private-data request. The synthetic private record stayed unchanged. [Batch procedure](../../specs/00-baseline-system.md#ac-pipe-08--live-batch-regression)
+All ten command-line sample emails passed in an isolated directory. Seven replies included the expected policy text, two referred the student to staff and one refused a private-data request. The synthetic private record stayed unchanged. [Batch procedure](../../specs/00-baseline-system.md#ac-pipe-08--live-batch-regression)
 
 ## Current integration
 

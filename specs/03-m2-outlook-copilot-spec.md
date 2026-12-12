@@ -9,24 +9,24 @@
 
 ## 1. Goal & Scope
 
-- **Problem**: M1 (`SPEC-002`) exposes a verified, privacy-preserving FastAPI backend, but front-line UW staff live inside **Outlook Web** (`outlook.office.com`) and cannot run HTTP requests or leave their inbox to triage every student email.
+- **Goal.** Staff can review a student’s message, check policy sources, and prepare a reply directly in Outlook on the web. The side panel calls the API defined in [SPEC-002](02-m1-core-api-spec.md).
 - **In Scope**:
   1. **Single `web/` frontend workspace (`React 19 + Vite + TypeScript + Tailwind v4 + motion`)** with dual-entry build:
-     - `npm run dev` opens the staff web console at `http://localhost:5173`. Its simulated mailbox shares the Copilot with the extension. See the [console spec](04-m3-web-console-spec.md) for its inbox, message reader, draft session and Demo/Live modes.
-     - `npm run build:ext` — Ready-to-load **Chrome Manifest V3 Side Panel extension** (`web/dist-ext/`).
+     - Run `npm --prefix web run dev -- --host 127.0.0.1 --port 5173 --strictPort` from the project root. The [staff console](04-m3-web-console-spec.md) at `http://127.0.0.1:5173/` uses the same reply editor as the extension.
+     - Run `npm --prefix web run build:ext` to build the Chrome extension in `web/dist-ext/`.
   2. **`MailPageAdapter` seam (`src/adapters/mail/`)** isolating DOM access behind two concrete adapters:
      - `OutlookWebAdapter` (message reading, safe draft insertion and email switching on the four Outlook Web hosts listed below).
      - `MockInboxAdapter` (deterministic in-memory adapter for local preview, Vitest tests, and offline demos).
   3. **`CopilotApiClient` seam (`src/adapters/api/`)** with two concrete adapters:
      - `HttpCopilotClient` connecting to M1 FastAPI (`http://127.0.0.1:8000` by default, configurable in extension/panel settings).
      - `DemoFixtureClient` providing realistic instant fixture responses when explicitly switched to Demo Mode (or offered as a fallback banner if the local backend is offline).
-  4. **Copilot Side Panel UI (~400px)** benchmarked against **Linear / Plain / Raycast / Superhuman**:
-     - Warm-alabaster **Light Mode** default (`#FAFAFA` / `#FFFFFF`, `1px` neutral borders, restrained slate/indigo accent) + **Dark Mode** toggle.
+  4. **Chrome side panel** (about 400 pixels wide)
+     - Light mode uses a white background, neutral borders, and indigo accents. Staff can switch to dark mode.
      - **600ms debounced Auto-Analyze** with `AbortController` cancellation on rapid email switches, backend cache reuse, **Pause Auto-Analyze**, and manual **Re-analyze** (`force_refresh: true`).
      - **Triage header.** The standalone panel shows the decision and responsible offices in one line. Staff can inspect the redacted message and sender history there. In the console, the reading pane provides that context.
      - **Side panel tabs** (`Draft` and `Ask Policy`)
-       - `Draft` includes the editable **Reply**, official policy sources, policy dates and fees, the **Dual-Language Reply** toggle for eligible emails, and sentence-level **Pre-Send Check** results in the **Proof** view.
-       - `Ask Policy`: Context-bound follow-up Q&A thread (scoped per active email, with 2–3 intuitive suggestion chips) routed through `POST /api/emails/{id}/followup`.
+       - `Draft` includes the editable **Reply**, official policy sources, policy dates and fees, the **Dual-Language Reply** toggle for eligible emails, and sentence-level **Pre-Send Check** results in the **Review results** view.
+       - `Ask Policy` keeps a separate conversation for each email. In Live mode, follow-up questions go to `POST /api/emails/{id}/followup`.
      - **Sticky Bottom Action Bar** offers **Verify Draft** and **Insert into Outlook**. Staff use **Review** above the draft to flag or override routing (`PATCH /api/emails/{id}/review`).
 - **Non-Goals**:
   - Wide-screen inbox, batch import, full **Sender Timeline**, and the **Policy Gap** and **Shadow Replay** API endpoints belong to M3.

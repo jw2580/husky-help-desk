@@ -1,6 +1,6 @@
 # Architecture Decision Records (ADRs)
 
-Short, high-bar logs recording only decisions that are hard to reverse, surprising without context, and the result of a genuine trade-off. When a decision is superseded, write a new ADR listing the old option and delete the obsolete file (Git preserves history).
+These records explain the design choices, alternatives, and trade-offs behind Husky Help Desk. When a decision changes, describe the previous approach in a new record and remove the superseded file. Git retains the original.
 
 | ID | File | Status | Decision |
 |---|---|---|---|

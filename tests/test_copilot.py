@@ -2,6 +2,7 @@
 import json
 import os
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -46,6 +47,18 @@ class CopilotTests(unittest.TestCase):
         self.assertIn(question, messages[1]["content"])
         for passage in passages:
             self.assertIn(passage, messages[1]["content"])
+
+    def test_chat_can_order_policies_by_position_but_cannot_repeat_or_omit_them(self):
+        passages = ["The tuition due date is January 22.", "A $500 prepayment is required."]
+        question = "How much is the prepayment and when is tuition due?"
+        with patch("ollama.chat", return_value={"message": {"content": '{"passages":[2,1]}'}}):
+            self.assertEqual(copilot.grounded_chat_answer(question, passages),
+                             "A $500 prepayment is required. The tuition due date is January 22.")
+        for order in ([2, 2], [1], [], [0, 1], [1, 3], [True, 2], [1, "2"], [1, 2, 1]):
+            with self.subTest(order=order), patch("ollama.chat", return_value={
+                "message": {"content": json.dumps({"passages": order})}
+            }), self.assertRaises(ValueError):
+                copilot.grounded_chat_answer(question, passages)
 
     def test_grounded_chat_rejects_missing_altered_added_and_malformed_content(self):
         passages = [TRANSCRIPTS["text"], REDUCED_LOAD["text"]]
@@ -109,6 +122,66 @@ class CopilotTests(unittest.TestCase):
         out = copilot.verify_staff_draft("Pickup is free.", [])
         self.assertEqual(out["status"], "needs_review")
         self.assertEqual(out["checks"][0]["status"], "unsupported")
+
+    def test_verify_cancellation_charge_uses_the_rate_for_that_day(self):
+        policies = json.loads((Path(__file__).parents[1] / "data/policies.json").read_text())
+        question = ("Winter 2027 residence hall application. I have already been assigned a room. "
+                    "How much is the cancellation charge?")
+        draft = ("The cancellation charge on November 20, 2026 is $500. "
+                 "Cancel your housing application in the StarRez Housing Portal.")
+        with patch("ollama.generate", return_value=_resp({"status": "unsupported"})):
+            result = copilot.verify_staff_draft(draft, policies, question)
+        self.assertEqual(result["status"], "supported")
+        for check in result["checks"]:
+            self.assertEqual([p["id"] for p in check["matched_policies"]], ["winter_cancellation"])
+
+    def test_verify_cancellation_charge_rejects_other_periods_and_unresolved_exceptions(self):
+        policies = json.loads((Path(__file__).parents[1] / "data/policies.json").read_text())
+        assigned = "Winter 2027 residence hall application. I have already been assigned a room."
+        for date, amount, question in (
+            ("November 20, 2026", "$350", assigned),
+            ("November 15, 2026", "$500", assigned),
+            ("November 31, 2026", "$500", assigned),
+            ("December 1, 2026", "$500", assigned),
+            ("November 20, 2026", "$500", "I applied yesterday and have not been assigned a room."),
+            ("November 20, 2026", "$500", "My friend was assigned a room, but I have not been."),
+            ("November 20, 2026", "$500", None),
+        ):
+            claim = f"The cancellation charge on {date} is {amount}."
+            with self.subTest(claim=claim, question=question), patch("ollama.generate") as model:
+                result = copilot.verify_staff_draft(claim, policies, question)
+                self.assertEqual(result["status"], "needs_review")
+                self.assertEqual(result["checks"][0]["matched_policies"], [])
+                model.assert_not_called()
+
+    def test_conditional_assignment_cannot_rule_out_the_cancellation_exception(self):
+        policies = json.loads((Path(__file__).parents[1] / "data/policies.json").read_text())
+        claim = "The cancellation charge on November 20, 2026 is $500."
+        for assignment in ("If I was assigned a room, would the fee apply?",
+                           "I don't know whether I was assigned a room.",
+                           "I was assigned a room last year, but I have not been assigned one this year."):
+            with self.subTest(assignment=assignment):
+                question = "Winter 2027 residence hall application. " + assignment
+                self.assertEqual(copilot.verify_staff_draft(claim, policies, question)["status"], "needs_review")
+
+    def test_dated_charge_cannot_drop_the_cohort_constraint(self):
+        policy = {"id": "grad", "title": "Graduate cancellation", "url": "https://example.edu/g",
+                  "text": "For graduate students, the cancellation charge is $75 from May 3, 2028 to May 5, 2028."}
+        result = copilot.verify_staff_draft("The cancellation charge on May 5, 2028 is $75.",
+                                            [policy], "What is the fee for undergraduates?")
+        self.assertEqual(result["status"], "needs_review")
+
+    def test_dated_charge_requires_one_source_for_the_entire_claim(self):
+        rate = "The cancellation charge is $75 from May 3, 2028 to May 5, 2028."
+        source = {"id": "a", "title": "First schedule", "url": "https://example.edu/a", "text": rate}
+        other = dict(source, id="b", text=rate.replace("$75", "$90"))
+        claim = "The cancellation charge on May 5, 2028 is $75."
+        with patch("ollama.generate", return_value=_resp({"status": "supported", "evidence": [rate]})) as model:
+            self.assertEqual(copilot.verify_staff_draft(claim, [source])["status"], "supported")
+            self.assertEqual(copilot.verify_staff_draft(claim, [source, other])["status"], "needs_review")
+            promise = claim[:-1] + " and your refund is guaranteed."
+            self.assertEqual(copilot.verify_staff_draft(promise, [source])["status"], "needs_review")
+            model.assert_not_called()
 
     def test_build_escalation_brief_lists_secondary_offices_and_missing_info(self):
         """AC-M1-06"""

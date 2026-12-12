@@ -22,6 +22,7 @@ Raises ValueError if the LLM's answer can't be used.
 Test it: python3 llm/fact_check.py      Score it: python3 score.py fact_check
 """
 import re
+from datetime import date, datetime
 from itertools import combinations
 
 # This lets the file work both as "python3 llm/fact_check.py" and as "from llm.fact_check import ...".
@@ -133,6 +134,24 @@ def _condition(source):
     return trailing.group(1) if trailing else ""
 
 
+def parse_policy_date(text: str) -> date | None:
+    """Read a fully specified English policy date, rejecting invalid dates."""
+    try:
+        return datetime.strptime(text, "%B %d, %Y").date()
+    except ValueError:
+        return None
+
+
+def policy_date_range(text: str) -> tuple[date, date] | None:
+    """Extract a closed date interval at the end of a policy sentence."""
+    match = re.search(r"\bfrom ([A-Za-z]+ \d{1,2}, \d{4}) to ([A-Za-z]+ \d{1,2}, \d{4})\.?$",
+                      text.strip(), re.IGNORECASE)
+    if not match:
+        return None
+    start, end = map(parse_policy_date, match.groups())
+    return (start, end) if start and end and start <= end else None
+
+
 def _scope_conflict(sentence, policy_sentences, question=None, answer_context=""):
     """Require a matching specific rule when a claim names that rule's scope.
 
@@ -159,8 +178,14 @@ def _scope_conflict(sentence, policy_sentences, question=None, answer_context=""
         rule_words = _tokens(rule)
         if len(rule_words & claim_words) < 2:
             continue
-        if sentence in policy_sentences and source in answer_context:
-            continue
+        if sentence in policy_sentences:
+            if source in answer_context:
+                continue
+            # Non-overlapping periods can legitimately have different rates.
+            quoted = policy_date_range(sentence)
+            period = policy_date_range(rule)
+            if quoted and period and (quoted[1] < period[0] or period[1] < quoted[0]):
+                continue
         if _quantities(sentence) - (_quantities(rule) | _quantities(scope)):
             return True
     return False

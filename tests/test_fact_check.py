@@ -17,6 +17,16 @@ class FactCheckEvidenceTests(unittest.TestCase):
     cancellation = ("There is no charge if you cancel within one week of applying "
                     "and you have not been assigned a room.")
 
+    def test_exact_charge_in_a_later_period_does_not_conflict_with_the_earlier_rate(self):
+        early = ("For a Winter 2027 residence hall application, the cancellation charge is "
+                 "$350 from November 1, 2026 to November 15, 2026.")
+        later = "The charge is $500 from November 16, 2026 to November 30, 2026."
+        question = "For my Winter 2027 residence hall application, what is the charge on November 20?"
+        with patch("ollama.generate") as model:
+            result = check_answer(later, early + " " + later, question=question)
+        self.assertEqual(result["status"], "supported")
+        model.assert_not_called()
+
     def test_specific_group_cannot_borrow_general_duration(self):
         with patch("ollama.generate") as model:
             result = check_answer(

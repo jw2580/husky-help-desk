@@ -9,6 +9,7 @@ Type "classify" for counts of saved batch emails by office, policy, date, langua
 decision or fact-check result. The report displays only category names and counts.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from llm.fact_check import check_answer
 from llm.history_summary import HistorySummaryUnavailable, read_batch_history_summary
 from llm.language import to_english
 from llm.privacy import redact
-from llm.reply import draft_policy_answer, request_decision
+from llm.reply import choose_policies, draft_policy_answer, request_decision
 from llm.request_safety import REFUSAL_TEXT, is_private_request
 from llm.retriever import retrieve_policies
 from llm.sorter import classify
@@ -91,7 +92,14 @@ def analyze_question(message, *, policies=None, interactive=False):
         result["office"] = classification["office"]
         context["urgency"] = classification.get("urgency", "normal")
         referral = referral_for(result["office"])
-        if decision == "human":
+        # A personal decision can come with a separate request for public instructions.
+        if decision == "human" and not re.search(
+            r"\b(?:where|how) (?:can|could|should|do|would|may) (?:i|we|students?)\b", question, re.I
+        ):
+            if policies is not None:
+                stage = "policy selection for staff"
+                candidates = retrieve_policies(question, policies, primary_office=result["office"])
+                context["selected_policies"] = choose_policies(question, candidates)
             result["reply"] = "Thank you for reaching out. " + referral
             result["staff_note"] = (
                 "The student requests an individual decision. "
@@ -123,7 +131,7 @@ def analyze_question(message, *, policies=None, interactive=False):
                 if selected:
                     supported.append(grounded_chat_answer(question, [p["text"] for p in selected]))
 
-        needs_human = draft["needs_human"] or bool(result["left_out"]) or not supported
+        needs_human = decision == "human" or draft["needs_human"] or bool(result["left_out"]) or not supported
         result["decision"] = "human" if needs_human else "answered"
         if supported:
             result["policies"] = [{"title": p["title"], "url": p["url"]} for p in selected]
@@ -131,7 +139,10 @@ def analyze_question(message, *, policies=None, interactive=False):
         parts = ["Thank you for reaching out."] + supported
         if needs_human:
             parts.append(referral)
-            reason = "; ".join(draft.get("unanswered", [])) or "The policy evidence does not fully answer the request."
+            if decision == "human":
+                reason = "The student requests an individual decision."
+            else:
+                reason = "; ".join(draft.get("unanswered", [])) or "The policy evidence does not fully answer the request."
             result["staff_note"] = (
                 reason.rstrip(".") + ". "
                 f"A staff member at the {OFFICE_NAMES[result['office']]} should review the email and reply to the sender."

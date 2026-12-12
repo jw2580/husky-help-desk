@@ -27,15 +27,15 @@ PASS/FAIL checks are expectations, not frozen observations. Original-draft proof
 
 ## Recorded live runs
 
-In the original December 11, 2026 run, 6 of 10 cases passed every automated assertion. The [report](email_feature_test_report.md) describes the failures. The [original results](hhd-phase3-results.json) preserve the complete run.
+On December 11, 2026, the original run passed 6 of 10 cases. The [report](email_feature_test_report.md) and [original results](hhd-phase3-results.json) preserve those observations. The next run passed 7 of 10. TC01 completed without an HTTP error and TC03 returned request highlights.
 
-The December 11 pre-merge rerun with local `llama3.2` passed 7 of 10 cases with the same fixtures. TC01 completed without an HTTP error and TC03 returned request highlights. Three cases still missed expectations.
+After the three fixes below, the local `llama3.2` run passed **10 of 10 cases** using the original fixtures and assertions, including all 18 edited-draft variants. The runner records checks of the initial drafts separately as observations. TC09 still routed the expedited transcript request to staff and flagged the fallback apology for review.
 
-| Case | Remaining issue |
-|---|---|
-| TC03 · Winter housing cancellation | The draft referred the student to staff and omitted the cancellation charge and StarRez instructions. No policy was cited. Verification flagged both correct fee examples. |
-| TC05 · Reduced course load | The draft correctly referred the approval request to staff. The expected policy citation was missing. |
-| TC08 · Tuition and housing | Both policies were retrieved. The draft referred the student to staff and omitted the tuition deadline and housing prepayment. |
+| Case | Previous failure | Verified behavior |
+|---|---|---|
+| TC03 · Winter housing cancellation | Missing schedule, instructions and citation. Both correct fee examples were flagged. | The reply quotes the complete cancellation schedule and StarRez instructions, then refers the individual decision to staff. For this assigned-room example, the November 20 check accepts $500, rejects $350 and accepts the quoted date range. |
+| TC05 · Reduced course load | The approval request reached staff without the policy link. | The staff handoff cites the reduced course load policy. The reply leaves the decision with International Student Services. |
+| TC08 · Tuition and housing | The model repeated one passage and the draft lost both requested facts. | The draft includes both verified passages once, with the January 22 tuition deadline and $500 housing prepayment. |
 
 The separate CLI blind batch passed all ten cases in an isolated directory. Seven replies included the expected policy text, two referred the student to staff and one refused a private-data request. The synthetic private record stayed unchanged. [Batch procedure](../../specs/00-baseline-system.md#ac-pipe-08--live-batch-regression)
 
@@ -53,4 +53,4 @@ python3 -m unittest tests.test_intake tests.test_intake_evaluation tests.test_cl
 OLLAMA_HOST=http://127.0.0.1:11434 python3 tests/live_intake_checks.py --repeat 2 --output /tmp/hhd-intake-new-run.json
 ```
 
-Use a new result filename for every run. Existing cached emails need **Re-analyze email** to use the updated summary prompt. Search still covers only the first 100 loaded emails; its `it.fails` case documents that limit. Ask Policy's HTTP tests mock model calls and do not replace a real-model conversation evaluation.
+Use a new result filename for every run. Existing cached emails need **Re-analyze email** to run the updated analysis. Search still covers only the first 100 loaded emails; its `it.fails` case documents that limit. Ask Policy's HTTP tests mock model calls and do not replace a real-model conversation evaluation.

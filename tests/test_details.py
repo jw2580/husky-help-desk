@@ -21,6 +21,7 @@ class DetailsTests(unittest.TestCase):
                 result = self.extract_candidates(f"The fee is {amount}.", [])
                 self.assertEqual(result["fees"], [amount])
 
+
     def test_starting_date_that_is_also_a_deadline_is_preserved(self):
         for policy in [
             "A late fee applies starting May 5, 2027. The appeal deadline is May 5, 2027.",
@@ -30,6 +31,7 @@ class DetailsTests(unittest.TestCase):
             with self.subTest(policy=policy):
                 result = self.extract_candidates(policy, ["May 5, 2027"])
                 self.assertEqual(result["deadlines"], ["May 5, 2027"])
+
 
     def test_removes_late_fee_start_but_preserves_submission_deadline(self):
         result = self.extract_candidates(

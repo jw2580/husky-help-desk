@@ -24,12 +24,12 @@ Test it: python3 llm/fact_check.py      Score it: python3 score.py fact_check
 import re
 from itertools import combinations
 
-import ollama
-
 # This lets the file work both as "python3 llm/fact_check.py" and as "from llm.fact_check import ...".
 if __package__:
+    from .provider import generate_json
     from .utils import split_sentences, read_json
 else:
+    from provider import generate_json
     from utils import split_sentences, read_json
 
 STATUSES = ["supported", "unsupported"]
@@ -199,9 +199,8 @@ def _select_evidence(sentence, policy_sentences):
         f"Policy sentences:\n{numbered}\nClaim: {sentence}"
     )
     for _ in range(3):
-        response = ollama.generate(model="llama3.2", prompt=prompt, format="json",
-                                   options={"num_predict": 150, "temperature": 0})
-        ids = read_json(response.response).get("sentence_ids")
+        raw = generate_json(prompt, stage="fact_check", max_tokens=150, temperature=0)
+        ids = read_json(raw).get("sentence_ids")
         if isinstance(ids, list) and all(type(i) is int and 1 <= i <= len(policy_sentences)
                                          for i in ids):
             return [policy_sentences[i - 1] for i in dict.fromkeys(ids)]
@@ -226,11 +225,11 @@ def _recover_evidence(sentence, policy_sentences, question=None):
         evidence = list(candidate)
         if not _valid_evidence(sentence, evidence, policy_sentences, question):
             continue
-        response = ollama.generate(
-            model="llama3.2", prompt=build_prompt(sentence, " ".join(evidence), question),
-            format="json", options={"num_predict": 100, "temperature": 0},
+        raw = generate_json(
+            build_prompt(sentence, " ".join(evidence), question),
+            stage="fact_check", max_tokens=100, temperature=0,
         )
-        if read_json(response.response).get("status") == "supported":
+        if read_json(raw).get("status") == "supported":
             return True
     return False
 
@@ -252,17 +251,9 @@ def check_sentence(sentence, policy_text, question=None, answer_context=""):
     while tries < 3:
         tries += 1
 
-        response = ollama.generate(
-            model="llama3.2",
-            prompt=prompt,
-            format="json",
-            options={
-                "num_predict": 500,
-                "temperature": 0
-            }
-        )
+        raw = generate_json(prompt, stage="fact_check", max_tokens=500, temperature=0)
 
-        result = read_json(response.response)
+        result = read_json(raw)
         status = result.get("status")
 
         if status == "unsupported":

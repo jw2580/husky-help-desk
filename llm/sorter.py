@@ -16,12 +16,12 @@ Output (dict):
 Raises ValueError if the LLM's answer can't be used.
 Test it: python3 llm/sorter.py      Score it: python3 score.py sorter
 """
-import ollama
-
 # This lets the file work both as "python3 llm/sorter.py" and as "from llm.sorter import ...".
 if __package__:
+    from .provider import generate_json
     from .utils import read_json
 else:
+    from provider import generate_json
     from utils import read_json
 
 OFFICES = ["registrar", "international_student", "financial_aid", "it", "housing", "unknown"]
@@ -173,15 +173,9 @@ def classify(message):
     attempts = 0
 
     while attempts < 3:
-        output = ollama.generate(
-            model="llama3.2",
-            prompt=prompt,
-            format="json",
-            options={"num_predict": 500,
-                     "temperature": 0}
-        )
+        raw = generate_json(prompt, stage="sorter", max_tokens=500, temperature=0)
 
-        answer = read_json(output.response)
+        answer = read_json(raw)
 
         if (
             "office" in answer

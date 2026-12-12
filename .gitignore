@@ -1,13 +1,21 @@
 __pycache__/
 *.pyc
 .DS_Store
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+node_modules/
+/web/dist/
+/web/dist-ext/
 
-# Local regression checks (keep assignment inputs and history tracked).
-/test_workflow.py
-/test_fact_check.py
-/test_details.py
-/test_privacy.py
-/test_reply.py
-/test_request_safety.py
+# Local live-model regression set (unit tests under tests/test_*.py are tracked and run in CI).
 /validate_workflow.py
 /data/regression_testing.json
+
+# Local development settings
+.venv/
+.env
+.env.*
+!.env.example
+/AGENTS.md

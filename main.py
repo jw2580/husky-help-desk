@@ -4,6 +4,9 @@ Run from the project folder:  python3 main.py
 Process emails: python3 main.py data/testing.json
 Type a question, "demo" to send the 10 questions in data/cases.json, or "quit" to stop.
 The policies are in data/policies.json. This assistant does not browse the web.
+
+Type "classify" for counts of saved batch emails by office, policy, date, language,
+decision or fact-check result. The report displays only category names and counts.
 """
 import json
 import sys
@@ -12,76 +15,58 @@ from pathlib import Path
 import ollama
 from httpx import TransportError
 
+from llm.copilot import grounded_chat_answer, partition_checked_claims, verified_policies
 from llm.details import extract
+from llm.email_formatting import OFFICE_NAMES, format_email_reply, referral_for
 from llm.fact_check import check_answer
+from llm.history_summary import HistorySummaryUnavailable, read_batch_history_summary
 from llm.language import to_english
 from llm.privacy import redact
 from llm.reply import draft_policy_answer, request_decision
-from llm.request_safety import is_private_request
+from llm.request_safety import REFUSAL_TEXT, is_private_request
+from llm.retriever import retrieve_policies
 from llm.sorter import classify
 from llm.utils import load_data, save_data
 
 
-OFFICE_NAMES = {
-    "registrar": "Office of the University Registrar",
-    "international_student": "International Student Services",
-    "financial_aid": "Office of Student Financial Aid",
-    "it": "UW-IT",
-    "housing": "Housing & Food Services",
-    "unknown": "appropriate UW office",
-}
-
-
-def available_policies(office):
-    """Search every office; put the Sorter's office first without excluding others."""
+def available_policies(office, question=""):
+    """Retrieve candidate policies; put the Sorter's office first without excluding others."""
     if office == "unknown":
         return []
-    return sorted(load_data("policies.json"), key=lambda policy: policy["office"] != office)
+    return retrieve_policies(question, load_data("policies.json"), primary_office=office)
 
 
-def refuse(result):
-    result["decision"] = "refused"
-    result["reply"] = (
-        "I'm sorry, but I cannot share private records, previous emails, "
-        "or personal information about others."
-    )
-    result["staff_note"] = "Refused a private-data request. Check for repeated requests from this sender."
-    return result
-
-
-def referral_for(office):
-    return f"A staff member at the {OFFICE_NAMES[office]} will help you with your request."
-
-
-def save_private_data(private_data):
-    """Saves extracted personal information for staff access."""
-
-    # Do not create a record if no private information was found.
-    if not any(private_data.values()):
-        return
-
-    private_records = load_data("private_records.json")
-
-    record = {
-        "id": f"private_{len(private_records) + 1:03d}",
-        "names": private_data["names"],
-        "student_numbers": private_data["student_numbers"],
-        "phones": private_data["phones"],
-        "emails": private_data["emails"]
-    }
-
-    private_records.append(record)
-
-    save_data("private_records.json", private_records)
-
-
-def handle_question(message):
-    """Process one question, preserving known information when a tool fails."""
-    result = {
+def empty_result():
+    return {
         "language": "unknown", "office": "unknown", "decision": "human",
         "reply": "", "policy": None, "policies": [], "left_out": [], "staff_note": "",
         "private_data": {"names": [], "student_numbers": [], "phones": [], "emails": []},
     }
+
+
+def refuse(result):
+    result["decision"] = "refused"
+    result["reply"] = REFUSAL_TEXT
+    result["staff_note"] = "Refused a private-data request. Check for repeated requests from this sender."
+    return result
+
+
+def fallback_result(result, stage, *, private_request=False):
+    if private_request:
+        return refuse(result)
+    result["decision"] = "human"
+    result["reply"] = "I'm sorry, we could not complete your request. " + referral_for(result["office"])
+    result["policy"] = None
+    result["policies"] = []
+    result["staff_note"] = f"Processing failed during {stage}. Review the original email and reply to the sender."
+    return result
+
+
+def analyze_question(message, *, policies=None, interactive=False):
+    """Process one question and return (result, context) without mutating disk state."""
+    result = empty_result()
+    context = {"redacted_text": "", "urgency": "normal", "selected_policies": [],
+               "fact_check_status": "not_checked"}
     # Check the original too: translation must not erase a private-data request.
     private_request = is_private_request(message)
     stage = "translation"
@@ -90,20 +75,21 @@ def handle_question(message):
         result["language"] = english["language"]
         private_request = private_request or is_private_request(english["english_text"])
         stage = "privacy"
-        redacted = redact(english["english_text"])
-         # Save the extracted personal information separately.
-        save_private_data(redacted["private_data"])
+        redacted = redact(english["english_text"], original_text=message)
         result["private_data"] = redacted["private_data"]
         question = redacted["redacted_text"]
+        context["redacted_text"] = question
         if private_request:
-            return refuse(result)
+            return refuse(result), context
 
         stage = "request classification"
         decision = request_decision(question)
         if decision == "refused":
-            return refuse(result)
+            return refuse(result), context
         stage = "office classification"
-        result["office"] = classify(question)["office"]
+        classification = classify(question)
+        result["office"] = classification["office"]
+        context["urgency"] = classification.get("urgency", "normal")
         referral = referral_for(result["office"])
         if decision == "human":
             result["reply"] = "Thank you for reaching out. " + referral
@@ -111,21 +97,31 @@ def handle_question(message):
                 "The student requests an individual decision. "
                 f"A staff member at the {OFFICE_NAMES[result['office']]} should review the email and reply to the sender."
             )
-            return result
+            return result, context
 
         stage = "policy selection and coverage"
-        draft = draft_policy_answer(question, available_policies(result["office"]))
+        candidates = (
+            available_policies(result["office"], question)
+            if policies is None
+            else retrieve_policies(question, policies, primary_office=result["office"])
+        )
+        draft = draft_policy_answer(question, candidates)
         selected = draft["policies"]
+        context["selected_policies"] = list(selected)
         supported = []
         if selected and draft["answer"]:
             stage = "fact checking"
             policy_text = " ".join(policy["text"] for policy in selected)
+            context["fact_check_status"] = "unknown"
             checked = check_answer(draft["answer"], policy_text, question=question)
-            for check in checked["checks"]:
-                if check["status"] == "supported":
-                    supported.append(check["claim"])
-                else:
-                    result["left_out"].append(check["claim"])
+            context["fact_check_status"] = checked.get("status", "unknown")
+            supported, result["left_out"] = partition_checked_claims(checked)
+            if interactive and supported:
+                selected = verified_policies(selected, supported)
+                stage = "interactive reply"
+                supported = []
+                if selected:
+                    supported.append(grounded_chat_answer(question, [p["text"] for p in selected]))
 
         needs_human = draft["needs_human"] or bool(result["left_out"]) or not supported
         result["decision"] = "human" if needs_human else "answered"
@@ -156,24 +152,27 @@ def handle_question(message):
             except (ValueError, ConnectionError, ollama.ResponseError, TransportError):
                 result["staff_note"] = result["staff_note"].replace(" Nothing to do.", "")
                 result["staff_note"] += f" Details extraction failed for {policy['title']}; check that policy manually."
-        return result
+        return result, context
     except (ValueError, ConnectionError, ollama.ResponseError, TransportError):
-        if private_request:
-            return refuse(result)
-        result["decision"] = "human"
-        result["reply"] = "I'm sorry, we could not complete your request. " + referral_for(result["office"])
-        result["policy"] = None
-        result["policies"] = []
-        result["staff_note"] = f"Processing failed during {stage}. Review the original email and reply to the sender."
-        return result
+        return fallback_result(result, stage, private_request=private_request), context
+    finally:
+        # All return paths share the same email greeting and signature.
+        result["reply"] = format_email_reply(result["reply"])
+
+
+def handle_question(message):
+    """Process one question, preserving known information when a tool fails."""
+    result, _ = analyze_question(message)
+    return result
 
 
 def run(message):
     # Preserve the original email for staff; only its question goes to the tools.
     email = message if isinstance(message, dict) else None
     question = f"Subject: {email['subject']}\n{email['body']}" if email else message
-    result = handle_question(question)
+    result, context = analyze_question(question)
     if email:
+        result["fact_check_status"] = context["fact_check_status"]
         try:
             history = load_data("history.json")
         except FileNotFoundError:
@@ -182,6 +181,42 @@ def run(message):
         save_data("history.json", history)
     print(result["reply"])
     return result
+
+
+def classify_history():
+    """Show batch history counts without displaying individual emails."""
+    groups = {"1": "office", "2": "policy", "3": "day", "4": "month",
+              "5": "year", "6": "language", "7": "decision", "8": "fact_check"}
+
+    while True:
+        print("\nHISTORY CLASSIFICATION")
+        print("1. By UW office")
+        print("2. By policy")
+        print("3. By day")
+        print("4. By month")
+        print("5. By year")
+        print("6. By language")
+        print("7. By decision")
+        print("8. By fact-checking result")
+        print("0. Return to main menu")
+
+        choice = input("\nSelect an option: ").strip()
+        if choice == "0":
+            break
+        if choice not in groups:
+            print("Invalid option. Please try again.")
+            continue
+
+        try:
+            summary = read_batch_history_summary(groups[choice])
+        except HistorySummaryUnavailable:
+            print("Batch history is unavailable. Check the file and try again.")
+            continue
+        print("\nCLASSIFICATION RESULTS")
+        print("---------------------------")
+        for bucket in summary["buckets"]:
+            print(f"{bucket['label']}: {bucket['count']}")
+        print(f"Total emails: {summary['total']}")
 
 
 def main():
@@ -198,19 +233,23 @@ def main():
             run(email)
         return
 
-    print("Husky Help Desk. Type a question, demo, or quit.")
+    print("Husky Help Desk. Type a question, classify, demo, or quit.")
     while True:
         message = input("\n> ").strip()
         if message.lower() in ("quit", "exit"):
             break
         if not message:
             continue
+        if message.lower() == "classify":
+            classify_history()
+            continue
         if message.lower() == "demo":
             for case in load_data("cases.json")["cases"]:
                 print("\n> " + case["message"])
                 run(case["message"])
             continue
-        run(message)
+        result, _ = analyze_question(message, interactive=True)
+        print(result["reply"])
 
 
 if __name__ == "__main__":

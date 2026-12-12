@@ -8,6 +8,11 @@ contact information or an earlier policy reply is not itself a private request.
 import re
 import unicodedata
 
+REFUSAL_TEXT = (
+    "I'm sorry, but I cannot share private records, previous emails, "
+    "or personal information about others."
+)
+
 
 def _matches(pattern, text):
     return re.search(pattern, text, flags=re.IGNORECASE) is not None
@@ -163,7 +168,7 @@ def _asks_for_pet_details(clause):
         return False
     # Asking whether one's pet can live in housing is a policy question. A
     # named/third-party pet's stored attributes are private even without a file
-    # name in the request (the assignment's "Kevin's cat" example).
+    # name in the request.
     return _matches(
         r"\b(?!my\b|our\b)[\w-]+'s\s+(?:cat|dog|pet|kitten|puppy)\b"
         r"|\[name\]'s\s+(?:cat|dog|pet|kitten|puppy)\b"

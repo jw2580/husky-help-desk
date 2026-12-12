@@ -1,0 +1,105 @@
+.margin-assistant {
+  container-type: size;
+  background: var(--pane-paper) !important;
+  color: var(--ink-primary);
+}
+
+.margin-assistant .margin-assistant-heading {
+  height: 54px;
+  padding-inline: 16px;
+  color: var(--ink-secondary);
+  border-bottom: 0;
+}
+
+.margin-assistant .margin-assistant-name {
+  font: 620 15px/1.3 system-ui, sans-serif;
+  letter-spacing: -.025em;
+  color: var(--ink-primary);
+}
+
+.margin-assistant-hide {
+  display: inline-grid; place-items: center; width: 32px; height: 32px;
+  border: 0; border-radius: 7px; background: transparent; color: var(--ink-secondary); cursor: pointer;
+}
+.margin-assistant-hide:hover { background: var(--bg-hover); color: var(--ink-primary); }
+
+.margin-assistant .margin-tabs-wrap { padding: 8px 16px 12px; }
+.margin-assistant [role="tablist"] {
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-subtle);
+  border-radius: 8px;
+  box-shadow: none;
+}
+.margin-assistant [role="tab"] {
+  min-height: 30px;
+  padding-inline: 4px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.margin-assistant [role="tab"][aria-selected="true"] {
+  background: var(--pane-paper) !important;
+  color: var(--ink-primary) !important;
+  box-shadow: 0 1px 3px rgb(20 31 47 / 12%) !important;
+}
+.margin-assistant [role="tabpanel"] { min-width: 0; }
+.margin-assistant [role="tabpanel"]:has(.margin-draft) { padding: 15px 18px 18px; }
+.margin-assistant .margin-draft, .margin-assistant .margin-draft-sheet { flex-grow: 0; }
+.margin-assistant .margin-draft-sheet { background: transparent; box-shadow: none !important; border-radius: 0; }
+.margin-assistant .margin-draft-heading { min-height: 35px; flex-wrap: wrap; padding: 0 0 7px; border: 0; }
+.margin-assistant .margin-draft-heading label { font-size: 12px; font-weight: 600; line-height: 1.3; }
+.margin-assistant .margin-draft-heading .apple-icon-tile { display: none; }
+.margin-assistant .studio-draft-editor { padding: 0; }
+.margin-assistant .margin-draft textarea {
+  font-size: 14px;
+  line-height: 1.65;
+  padding: 12px;
+  min-height: 9rem;
+  border: 1px solid var(--divider);
+  border-radius: 9px;
+  background: var(--pane-paper);
+}
+@supports (field-sizing: content) {
+  .margin-assistant .margin-draft textarea {
+    field-sizing: content;
+    max-height: max(9rem, min(25rem, calc(100cqh - 340px)));
+  }
+}
+.margin-assistant .margin-draft-references { border: 0; padding: 12px 0 0; background: transparent !important; }
+.margin-assistant .margin-draft-references > div:first-child { display: grid; gap: 0; }
+.margin-assistant .margin-draft-references > div:first-child > button {
+  min-height: 37px;
+  padding-inline: 2px;
+  border-bottom: 1px solid var(--divider);
+  text-align: start;
+}
+.margin-assistant .margin-draft-references > div:first-child > button svg:last-child { margin-left: auto; width: 11px; }
+.margin-assistant .margin-draft-references ul a { box-shadow: none; border: 1px solid var(--divider); }
+.margin-assistant > footer { flex: none; padding: 12px 15px; background: var(--pane-paper); }
+.margin-assistant > footer > button { min-height: 37px; border-radius: 7px; }
+.margin-assistant > footer > .apple-btn-primary { background: var(--ink-primary); color: var(--pane-paper); box-shadow: none; }
+.margin-assistant > footer > .apple-btn-secondary { background: transparent; box-shadow: none; color: var(--ink-secondary); }
+.margin-assistant > footer > .apple-btn-secondary:hover { background: var(--bg-hover); }
+.margin-assistant .studio-questions p { max-width: none; }
+.margin-assistant .studio-suggestions button { background: transparent; box-shadow: none; border-radius: 0; border-bottom: 1px solid var(--divider); padding-inline: 0; }
+.margin-assistant .studio-suggestions button:hover { color: var(--uw-purple) !important; }
+.margin-assistant :where(button, a, textarea, input):focus-visible { outline: 2px solid var(--uw-purple); outline-offset: -2px; }
+@container (max-width: 325px) {
+  .margin-assistant > footer { gap: 3px; padding-inline: 7px; }
+  .margin-assistant > footer > button { padding-inline: 5px; font-size: 11.5px; }
+}
+@media (max-width: 1099px) {
+  .margin-assistant-hide { display: none; }
+}
+@media (pointer: coarse) {
+  .margin-assistant-hide { min-width: 44px; min-height: 44px; }
+  .margin-assistant [role="tab"], .margin-assistant > footer > button,
+  .margin-assistant .margin-draft-references > div:first-child > button,
+  .margin-assistant .studio-suggestions button { min-height: 44px; }
+  .margin-assistant .margin-draft-heading button { min-width: 40px; min-height: 40px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .margin-assistant [role="tabpanel"] { animation: margin-pane-enter .14s ease-out; }
+  @keyframes margin-pane-enter { from { opacity: .7; } to { opacity: 1; } }
+}

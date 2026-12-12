@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main, testing-spec]
+  pull_request:
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Run offline unit & API tests
+        run: python3 -m unittest discover -v
+
+  web-tests-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Node dependencies
+        run: npm ci
+      - name: Run Vitest suite
+        run: npm test
+      - name: Build web sandbox
+        run: npm run build
+      - name: Build Chrome MV3 extension
+        run: npm run build:ext
+      - name: Verify MV3 manifest assets (AC-M2-12)
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const ext = "dist-ext";
+            const m = JSON.parse(fs.readFileSync(path.join(ext, "manifest.json"), "utf8"));
+            if (m.manifest_version !== 3) throw new Error("Expected manifest_version 3");
+            for (const rel of [m.side_panel.default_path, m.background.service_worker, ...m.content_scripts.flatMap((c) => c.js)]) {
+              if (!fs.existsSync(path.join(ext, rel))) throw new Error("Missing " + rel);
+            }
+            if (fs.existsSync("dist/manifest.json")) throw new Error("dist/ should not include manifest.json");
+            console.log("MV3 manifest & assets verified");
+          '

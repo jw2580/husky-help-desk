@@ -19,12 +19,13 @@ Score it: python3 score.py details
 """
 
 import re
-import ollama
 
 # Support both direct execution and package imports.
 if __package__:
+    from .provider import generate_json
     from .utils import read_json
 else:
+    from provider import generate_json
     from utils import read_json
 
 
@@ -171,19 +172,15 @@ def extract(policy_text):
 
     # Ask the LLM up to three times.
     for attempt in range(3):
+        raw = generate_json(
+            prompt,
+            stage="details",
+            max_tokens=500,
+            temperature=0,
+            seed=42,
+        )
         try:
-            output = ollama.generate(
-                model="llama3.2",
-                prompt=prompt,
-                format="json",
-                options={
-                    "num_predict": 500,
-                    "temperature": 0,
-                    "seed": 42
-                    }
-            )
-
-            answer = read_json(output.response)
+            answer = read_json(raw)
 
             # The answer must be a dictionary.
             if not isinstance(answer, dict):

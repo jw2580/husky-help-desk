@@ -1,0 +1,6 @@
+**
+!requirements.txt
+!main.py
+!api/*.py
+!llm/*.py
+!data/policies.json

@@ -13,7 +13,7 @@ if __package__:
     from .fact_check import check_answer, parse_policy_date, policy_date_range
     from .privacy import redact
     from .provider import chat_json, generate_json, provider_status
-    from .reply import draft_policy_answer, request_decision
+    from .reply import asks_for_public_information, draft_policy_answer, request_decision
     from .request_safety import REFUSAL_TEXT, is_private_request
     from .retriever import retrieve_policies, tokenize
     from .utils import read_json, split_sentences
@@ -22,7 +22,7 @@ else:
     from fact_check import check_answer, parse_policy_date, policy_date_range
     from privacy import redact
     from provider import chat_json, generate_json, provider_status
-    from reply import draft_policy_answer, request_decision
+    from reply import asks_for_public_information, draft_policy_answer, request_decision
     from request_safety import REFUSAL_TEXT, is_private_request
     from retriever import retrieve_policies, tokenize
     from utils import read_json, split_sentences
@@ -85,10 +85,15 @@ def verified_policies(selected: list[dict], supported: list[str]) -> list[dict]:
     ]
 
 
-def grounded_chat_answer(redacted_question: str, verified_passages: list[str]) -> str:
+def grounded_chat_answer(redacted_question: str, verified_passages: list[str], *, staff_review=False) -> str:
     """Compose the policy body of an interactive reply from complete verified passages."""
     if not redacted_question.strip() or not verified_passages:
         raise ValueError("A redacted question and verified policy evidence are required.")
+    if staff_review:
+        redacted_question += (
+            "\n\nWhat are the public rules and fees for the requested actions? "
+            "Leave individual exceptions to staff."
+        )
     positions = list(range(1, len(verified_passages) + 1))
     messages = [
         {"role": "system", "content": (
@@ -303,6 +308,35 @@ def build_escalation_brief(
     }
 
 
+def _focused_answer(question: str, passage: str) -> str:
+    """Extract a stand-alone fact only after chat has returned the complete verified policy."""
+    sentences = split_sentences(passage)
+    if question.count("?") > 1 or re.search(r"\b(?:and|or)\b", question, re.I):
+        return passage
+    if len(sentences) < 2 or re.search(
+        r"\b(if|unless|except|only|before|after|within|must|waived|however|instead)\b"
+        r"|(?:^|\. )(?:For |It |This |These |That )", passage, re.I
+    ):
+        return passage
+
+    # Match the latest question, not the entire original email. Keep a full
+    # schedule or a compound answer when a single sentence would be ambiguous.
+    targets = []
+    for intent, evidence in [
+        (r"\b(?:how much|price|costs?|fees?|free)\b", r"\$\d"),
+        (r"\bpick(?:ed)?[ -]?(?:it )?up\b", r"\bpick(?:ed)?[ -]?up\b"),
+        (r"\b(?:where|how)\b.*\border\b", r"\border\b"),
+        (r"\bunofficial\b", r"\bunofficial\b"),
+        (r"\b(?:deadline|due date|when .*due)\b", r"\b(?:deadline|due date)\b"),
+    ]:
+        if re.search(intent, question, re.I):
+            matches = [s for s in sentences if re.search(evidence, s, re.I)]
+            if len(matches) != 1:
+                return passage
+            targets.append(matches[0])
+    return targets[0] if len(targets) == 1 else passage
+
+
 def answer_followup(
     followup_question: str,
     redacted_email: str,
@@ -321,7 +355,7 @@ def answer_followup(
         return refused_followup()
     referral = "An office staff member will help you with this question."
     policy_limit = "The available UW policies do not fully answer this question. " + referral
-    if decision == "human":
+    if decision == "human" and not asks_for_public_information(safe_followup):
         return {"decision": "human", "answer": policy_limit, "policies": [], "left_out": []}
 
     combined_question = (
@@ -340,12 +374,15 @@ def answer_followup(
         supported, left_out = partition_checked_claims(checked)
 
     verified = verified_policies(selected, supported)
-    needs_human = draft["needs_human"] or bool(left_out) or not verified
+    needs_human = decision == "human" or draft["needs_human"] or bool(left_out) or not verified
     answer = referral if verified else policy_limit
     cited = []
     if verified:
         try:
-            answer = grounded_chat_answer(combined_question, [p["text"] for p in verified])
+            answer = grounded_chat_answer(combined_question, [p["text"] for p in verified],
+                                          staff_review=decision == "human")
+            if len(verified) == 1:
+                answer = _focused_answer(safe_followup, answer)
             cited = [_policy_ref(p) for p in verified]
             if needs_human:
                 answer += " " + policy_limit

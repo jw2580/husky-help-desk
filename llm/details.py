@@ -161,6 +161,18 @@ def _only_late_fee_start(value, policy_text):
     return True
 
 
+def _only_ordered_or_priced(item, policy_text):
+    """A document offered for purchase or viewing is not a required submission."""
+    # In "submit X to order Y", X and Y play different roles.
+    clauses = re.split(_CLAUSE_BREAK + r"|\b(?:to|before|when)\s+", policy_text, flags=re.IGNORECASE)
+    contexts = [clause.replace(item, " ") for clause in clauses if item in clause]
+    return bool(contexts) and all(
+        re.search(r"\b(?:order(?:ed|ing)?|view(?:ed|ing)?|costs?|priced)\b", context, re.IGNORECASE)
+        and not re.search(r"\b(?:submit|provide|require[ds]?)\b", context, re.IGNORECASE)
+        for context in contexts
+    )
+
+
 def extract(policy_text):
     prompt = build_prompt(policy_text)
 
@@ -250,10 +262,11 @@ def extract(policy_text):
             # Add explicit dollar amounts the LLM may have missed.
             fees = list(dict.fromkeys(fees + source_fees))
 
-            # Documents must also appear in the original policy.
+            # Exclude submission portals while keeping names such as "Portal Access Form".
             documents = [
                 item for item in documents
-                if item in policy_text
+                if item in policy_text and not re.search(r"\bportal[.\s]*$", item, re.IGNORECASE)
+                and not _only_ordered_or_priced(item, policy_text)
             ]
 
             return {

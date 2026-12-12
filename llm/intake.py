@@ -13,6 +13,11 @@ else:
 
 
 _QUOTED_THREAD = re.compile(r"^[ \t]*(?:On .+ wrote:|-+\s*Original Message\s*-+)[ \t]*$", re.I | re.M)
+_COURTESY = re.compile(
+    r"(?:hi|hello|hola|gracias|您好|你好|谢谢|best|regards|"
+    r"(?:thank you|thanks)(?: for your (?:help|time|understanding))?|"
+    r"i (?:would )?(?:really )?appreciate your help)[,.!，。！]*", re.I,
+)
 _POLITE_REQUEST = re.compile(
     r"^(?:please[ ,]+(?!note\b|be (?:aware|advised)\b)|let me know\b|"
     r"por favor[ ,]+(?!ten(?:ga)? en cuenta\b)|请(?:问|帮|告知|确认|提供|告诉))",
@@ -40,7 +45,8 @@ def _body_passages(body: str) -> list[str]:
     tail = body[start:].strip()
     if tail:
         passages.append(tail)
-    return passages
+    # Keep the original strings for staff highlights. A thank-you alone can still be an update.
+    return [p for p in passages if not _COURTESY.fullmatch(p)] or passages
 
 
 def summarize_intake(body: str, redacted_text: str, private_data: dict, *, subject: str = "") -> dict:

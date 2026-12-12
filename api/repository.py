@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from api.models import EmailIntakeRow, EmailRecordRow, MetaRow, PolicyRow, ReviewActionRow
+from llm.privacy import mask_stored_signature
 
 _SEP = "\x1f"
 _SENDER_ADDRESS = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.IGNORECASE)
@@ -23,7 +24,7 @@ def compute_email_key(email: dict) -> str:
 def compute_fingerprint(email: dict, policy_version: int, official_policies: list[dict]) -> str:
     """Invalidate saved analyses when the evidence or redaction contract changes."""
     raw = _SEP.join((
-        "redaction-v2",
+        "redaction-v3",
         email["email_id"],
         email["time"],
         email["subject"],
@@ -82,13 +83,15 @@ def _serialize_history_entry(row: EmailRecordRow) -> dict:
 
 
 def _serialize_email(row: EmailRecordRow) -> dict:
+    redacted, private_data = mask_stored_signature(row.redacted_text, row.body, row.private_data)
     return {
         "id": row.id,
         "email_key": row.email_key,
         "fingerprint": row.fingerprint,
         "policy_version": row.policy_version,
         **_serialize_history_entry(row),
-        "redacted_text": row.redacted_text,
+        "redacted_text": redacted,
+        "private_data": private_data,
         "escalation_brief": row.escalation_brief,
         "native_summary": row.native_summary,
         "intake": row.intake.data if row.intake is not None else None,

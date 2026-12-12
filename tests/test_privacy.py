@@ -19,6 +19,31 @@ class PrivacyTests(unittest.TestCase):
         self.assertEqual(result["redacted_text"], "My name is [NAME]. My friend is [NAME].")
         self.assertCountEqual(result["private_data"]["names"], ["张伟", "li wei"])
 
+    def test_signed_first_name_is_hidden_when_the_model_misses_it(self):
+        body = "Can you waive the prepayment?\n\nThank you for your understanding.\n\n"
+        result = self.redact_with(body + "Olivia")
+        self.assertEqual(result["redacted_text"], body + "[NAME]")
+        self.assertEqual(result["private_data"]["names"], ["Olivia"])
+        self.assertEqual(result["items_hidden"], 1)
+
+    def test_translated_signature_hides_both_spellings_and_stores_only_original(self):
+        for closing, name, translated in [("Gracias,", "José", "Jose"), ("谢谢！", "小雨", "Xiaoyu")]:
+            with self.subTest(closing=closing):
+                result = self.redact_with("MyUW?\r\nThanks,\r\n" + translated,
+                                          original_text=f"MyUW?\n{closing}\n{name}")
+                self.assertEqual(result["redacted_text"], "MyUW?\r\nThanks,\r\n[NAME]")
+                self.assertEqual(result["private_data"]["names"], [name])
+                self.assertEqual(result["items_hidden"], 1)
+
+    def test_closings_and_uw_terms_are_not_signatures(self):
+        for ending in ("Thanks,", "Thanks!\nRegards", "Best,\nDuo", "Thank you.\nParchment",
+                       "Thank you!\nCan I order it online?", "MyUW"):
+            with self.subTest(ending=ending):
+                question = "How can I order a transcript?\n" + ending
+                result = self.redact_with(question)
+                self.assertEqual(result["redacted_text"], question)
+                self.assertEqual(result["items_hidden"], 0)
+
     def test_chinese_name_without_spaces_is_retained_for_masking_after_translation(self):
         source = "我叫王美，请问成绩单多少钱？"
         result = self.redact_with("How much is a transcript?", original_text=source, names=["王美"])

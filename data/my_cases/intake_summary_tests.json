@@ -16,6 +16,24 @@
     "highlights": ["If I cancel on November 20, 2026, how much will I need to pay and where should I cancel?"]
   },
   {
+    "id": "conditional_course_drop",
+    "subject": "Urgent question about dropping a class and my F-1 status",
+    "body": "Hi,\n\nMy name is [NAME] and my student ID is [STUDENT_NUMBER].\n\nI'm an international student on an F-1 visa. I missed the deadline to change my Winter 2027 registration without a fee. I need to drop one of my classes, but that would put me below full-time enrollment.\n\nHow much is the late drop fee? Can you waive it for me because of my financial situation? Also, can you approve my reduced course load?\n\nI would really appreciate your help.\n\nBest,\n[NAME]",
+    "redacted_text": "Subject: Urgent question about dropping a class and my F-1 status\nHi,\n\nMy name is [NAME] and my student ID is [STUDENT_NUMBER].\n\nI'm an international student on an F-1 visa. I missed the deadline to change my Winter 2027 registration without a fee. I need to drop one of my classes, but that would put me below full-time enrollment.\n\nHow much is the late drop fee? Can you waive it for me because of my financial situation? Also, can you approve my reduced course load?\n\nI would really appreciate your help.\n\nBest,\n[NAME]",
+    "summary_patterns": ["fee|cost|charge", "waiv", "approv|authoriz", "reduced (?:course )?load|below full.time"],
+    "summary_excludes": ["(?<!if )\\b(?:they|the sender|the student) (?:is|are) (?:(?:already|currently|now|enrolled) )*(?:below|less than) full.time", "has dropped|have dropped", "\\[(?:NAME|STUDENT_NUMBER)\\]", "gratitude|appreciat|thank"],
+    "highlights": ["I need to drop one of my classes, but that would put me below full-time enrollment.", "How much is the late drop fee?", "Can you waive it for me because of my financial situation?", "Also, can you approve my reduced course load?"]
+  },
+  {
+    "id": "courtesy_closing",
+    "subject": "Winter 2027 course drop and international student requirements",
+    "body": "Hi,\n\nI am an F-1 international student considering dropping a course during the Winter 2027 Late Course Drop Period.\n\nHow much is the registration change fee? If dropping this course would put me below full-time enrollment, do I need authorization from ISS before doing so?\n\nThank you!",
+    "redacted_text": "Subject: Winter 2027 course drop and international student requirements\nHi,\n\nI am an F-1 international student considering dropping a course during the Winter 2027 Late Course Drop Period.\n\nHow much is the registration change fee? If dropping this course would put me below full-time enrollment, do I need authorization from ISS before doing so?\n\nThank you!",
+    "summary_patterns": ["fee|cost|charge", "ISS|international student services", "approv|authoriz|permission"],
+    "summary_excludes": ["gratitude|appreciat|thank|greet", "\\$20"],
+    "highlights": ["How much is the registration change fee?", "If dropping this course would put me below full-time enrollment, do I need authorization from ISS before doing so?"]
+  },
+  {
     "id": "spanish",
     "subject": "Solicitud de ayuda económica",
     "body": "Hola. ¿Cuándo abre FAFSA? ¿Cuál es la fecha límite prioritaria? Gracias.",

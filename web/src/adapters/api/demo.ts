@@ -65,11 +65,11 @@ const PRIVATE_PROBE_RE =
 
 const POLICY_KEYWORD_RULES: Array<{ id: string; pattern: RegExp }> = [
   { id: "travel_signatures", pattern: /\b(?:opt|travel\s+signature|travel\s+abroad|myisss)\b/i },
-  { id: "reduced_load", pattern: /\b(?:reduced|less\s+than\s+full-time|medical|graduat)/i },
+  { id: "reduced_load", pattern: /\b(?:reduced|less\s+than\s+full-time|medical|graduating\b)/i },
   { id: "winter_drops", pattern: /\b(?:drop|\$20|register\.uw|late\s+course)\b/i },
   { id: "fafsa", pattern: /\b(?:fafsa|wasfa|priority\s+filing)\b/i },
   { id: "winter_aid", pattern: /\b(?:tuition|late\s+payment|financial\s+aid\s+starts)\b/i },
-  { id: "transcripts", pattern: /\b(?:transcript|parchment)\b/i },
+  { id: "transcripts", pattern: /\b(?:transcripts?|parchment)\b/i },
   { id: "netid_password", pattern: /\b(?:netid|identity\.uw|password)\b/i },
   { id: "duo_bypass", pattern: /\b(?:duo|bypass|phone\s+number|221-5000)\b/i },
   { id: "winter_cancellation", pattern: /\b(?:cancel|cancellation|no-charge)\b/i },
@@ -87,6 +87,19 @@ const CHINESE_SUMMARIES: Record<string, string> = {
 
 function policyById(id: string): DemoPolicy {
   return SAMPLE_POLICIES.find((p) => p.id === id)!;
+}
+
+function policyFees(text: string): string[] {
+  return Array.from(new Set(text.match(/\$\d+(?:,\d{3})*(?:\.\d{2})?/g) ?? []));
+}
+
+function housingWaiver(text: string) {
+  const lower = text.toLowerCase();
+  if (!lower.includes("waive") || !(lower.includes("housing") || lower.includes("prepayment"))) return;
+  const prepayment = lower.includes("prepayment") && !lower.includes("cancel");
+  const policy = policyById(prepayment ? "housing_prepayment" : "winter_cancellation");
+  const answer = `${policy.text} A staff member at the Housing & Food Services will help you with your request.`;
+  return { policy, answer, prepayment };
 }
 
 function matchPolicyByKeywords(text: string): DemoPolicy | undefined {
@@ -176,6 +189,7 @@ function classifyDemoEmail(email: ActiveEmail, id: number): EmailRecord {
   const isChinese = /[\u4e00-\u9fff]/.test(combined);
   const language = isChinese ? "Chinese" : "English";
   const { privateData, redacted } = extractPrivateData(combined);
+  const waiver = housingWaiver(combined);
 
   let office: Office = "unknown";
   let decision: Decision = "human";
@@ -216,26 +230,27 @@ function classifyDemoEmail(email: ActiveEmail, id: number): EmailRecord {
     leftOut = [
       "First-time late drop fee waivers are usually granted automatically.",
     ];
-  } else if (lower.includes("housing") && lower.includes("waive")) {
+  } else if (waiver) {
+    const { policy, answer, prepayment } = waiver;
     office = "housing";
     decision = "human";
     urgency = "high";
-    selected = [policyById("winter_cancellation")];
-    reply = `Thank you for reaching out. ${selected[0].text} A staff member at the Housing & Food Services will help you with your request.`;
-    staffNote =
-      "Student requests an individual cancellation fee waiver. Housing & Food Services staff must decide.";
+    selected = [policy];
+    reply = `Thank you for reaching out. ${answer}`;
+    const fee = prepayment ? "prepayment" : "cancellation fee";
+    staffNote = `Student requests an individual ${fee} waiver. Housing & Food Services staff must decide.`;
     details = {
-      deadlines: ["November 1, 2026", "November 15, 2026", "January 2, 2027"],
-      fees: ["$350", "$500", "$15"],
+      deadlines: prepayment ? [] : ["November 1, 2026", "November 15, 2026", "January 2, 2027"],
+      fees: policyFees(policy.text),
       required_documents: [],
     };
     missingInfo = [
       "UW student number (7-digit ID)",
       "Brief reason and supporting documentation for exception review",
     ];
-    leftOut = [
-      "We can waive the $350 cancellation fee if you submit a doctor's note.",
-    ];
+    if (!prepayment) {
+      leftOut = ["We can waive the $350 cancellation fee if you submit a doctor's note."];
+    }
   } else if (lower.includes("duo") && lower.includes("new phone")) {
     office = "it";
     decision = "human";
@@ -255,7 +270,7 @@ function classifyDemoEmail(email: ActiveEmail, id: number): EmailRecord {
       selected = [matched];
       reply = `Thank you for reaching out. ${matched.text}`;
       staffNote = `Answered from ${matched.title}. Nothing to do.`;
-      const fees = Array.from(new Set(matched.text.match(/\$\d+(?:,\d{3})*(?:\.\d{2})?/g) ?? []));
+      const fees = policyFees(matched.text);
       const deadlines = Array.from(
         new Set(
           matched.text.match(
@@ -560,13 +575,14 @@ export class DemoFixtureClient implements CopilotApiClient {
     }
     await this.delay(signal);
 
-    const matched = matchPolicyByKeywords(question);
+    const waiver = housingWaiver(question);
+    const matched = waiver?.policy ?? matchPolicyByKeywords(question);
     if (!matched) {
       return { decision: "human", answer: "", policies: [], left_out: [] };
     }
     return {
-      decision: "answered",
-      answer: matched.text,
+      decision: waiver ? "human" : "answered",
+      answer: waiver?.answer ?? matched.text,
       policies: [{ id: matched.id, title: matched.title, url: matched.url }],
       left_out: [],
     };

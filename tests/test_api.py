@@ -205,16 +205,41 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "supported")
 
+    def test_legacy_signature_is_masked_before_display_and_followup_without_losing_review(self):
+        record = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
+        self.client.patch(f"/api/emails/{record['id']}/review", json={"review_status": "flagged"})
+        with sqlite3.connect(Path(self.tmpdir.name) / "test.db") as db:
+            db.execute("UPDATE email_records SET redacted_text = ?, body = ? WHERE id = ?",
+                       ("Transcript fee?\nThanks,\nOlivia", "Transcript fee?\nThanks,\nOlivia", record["id"]))
+        path = f"/api/emails/{record['id']}"
+        detail = self.client.get(path).json()
+        self.assertIn("Olivia", detail["private_data"]["names"])
+        self.assertTrue(detail["redacted_text"].endswith("[NAME]"))
+
+        def followup(question, redacted_email, policies):
+            self.assertEqual(redacted_email, detail["redacted_text"])
+            self.assertNotIn("Olivia", redacted_email)
+            return {"decision": "answered", "answer": "Policy fact."}
+
+        with TestClient(create_app(database_url=self.db_url, seed_policies=SAMPLE_POLICIES,
+                                   followup_fn=followup)) as client:
+            response = client.post(f"{path}/followup", json={"question": "How much is it?"})
+            self.assertEqual(response.json()["answer"], "Policy fact.")
+        self.assertEqual(detail["review_status"], "flagged")
+        self.assertEqual(len(detail["review_actions"]), 1)
+        self.assertEqual(self.pipeline_calls, 1)
+
     def test_reanalyzes_records_cached_before_source_language_redaction(self):
         first = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
-        # Fingerprint stored by the earlier translation-only privacy pipeline for this fixture.
-        previous = "dc086aebbf8f78c8ebaf04acdd83058b32b1a5f67eff70570069c0a85f0ba93d"
-        with sqlite3.connect(Path(self.tmpdir.name) / "test.db") as db:
-            db.execute("UPDATE email_records SET fingerprint = ? WHERE id = ?", (previous, first["id"]))
-        refreshed = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
-        self.assertFalse(refreshed["cached"])
-        self.assertEqual(refreshed["id"], first["id"])
-        self.assertEqual(self.pipeline_calls, 2)
+        # Earlier translation-only and pre-signature privacy fingerprints for this fixture.
+        for previous in ("dc086aebbf8f78c8ebaf04acdd83058b32b1a5f67eff70570069c0a85f0ba93d",
+                         "06af5a494422061945376cd6c4bcd46121fedf5633aa2944bb15ace0fba1c5bf"):
+            with sqlite3.connect(Path(self.tmpdir.name) / "test.db") as db:
+                db.execute("UPDATE email_records SET fingerprint = ? WHERE id = ?", (previous, first["id"]))
+            refreshed = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()
+            self.assertFalse(refreshed["cached"])
+            self.assertEqual(refreshed["id"], first["id"])
+        self.assertEqual(self.pipeline_calls, 3)
 
     def test_analyze_caches_upserts_without_duplicates_and_resets_stale_reviews(self):
         """AC-M1-08: cache hit, force_refresh reset, and policy-update upsert with zero duplicates."""

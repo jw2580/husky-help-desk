@@ -4,9 +4,8 @@
 |---|---|
 | **ID** | `SPEC-003` |
 | **Type** | Feature Spec (Milestone 2) |
-| **Status** | `Partially implemented` — original Copilot flow implemented, AC-M2-13 through AC-M2-15 pending |
-| **Branch** | `testing-spec` |
-| **Last Updated** | `2026-12-09` |
+| **Status** | `Partially implemented` — original Copilot flow implemented, AC-M2-13 and AC-M2-15 pending |
+| **Last Updated** | `2026-12-11` |
 
 ## 1. Goal & Scope
 
@@ -38,7 +37,7 @@
 
 ## 2. Domain Terms
 
-All labels and types follow [GLOSSARY.md](../GLOSSARY.md): **Email**, **Question**, **Private Data**, **Office**, **Policy**, **Decision**, **Claim**, **Left Out**, **Reply**, **Details**, **Staff Note**, **Copilot**, **Escalation Brief**, **Pre-Send Check**, **Dual-Language Reply**, **Sender Timeline**.
+All labels and types follow [GLOSSARY.md](../docs/GLOSSARY.md): **Email**, **Question**, **Private Data**, **Office**, **Policy**, **Decision**, **Claim**, **Left Out**, **Reply**, **Details**, **Staff Note**, **Copilot**, **Escalation Brief**, **Pre-Send Check**, **Dual-Language Reply**, **Sender Timeline**.
 
 ## 3. Interfaces & Seams
 
@@ -144,7 +143,7 @@ export interface CopilotApiClient {
   - Resets `preSendResult`, restores/scopes `followupMessages` per email key, and clears transient errors.
   - When `autoAnalyze === true`, waits `600ms` before calling `analyzeEmail`. When `autoAnalyze === false`, enters `waiting_manual` until user clicks **Analyze**.
 - Editing the draft marks `draftDirty = true` and marks any prior `preSendResult` as `stale` so staff never confuse an old green badge with newly typed text (anti-rubber-stamping guardrail).
-- For an unedited English draft, toggling `EN + Native` reuses the active record’s native summary or requests it with `include_native_summary: true`. AC-M2-14 covers edits to the English draft.
+- For an unedited English draft, toggling `EN + Native` reuses the active record’s native summary or requests it with `include_native_summary: true`. After a staff edit, the panel hides the old summary and inserts or copies English alone. Restoring the generated draft makes its summary eligible again (AC-M2-14).
 - Clicking **Insert into Outlook**:
   - Builds plain text from the current English draft. In bilingual mode the English-authority notice and native summary precede the standard closing. [Email formatting](05-email-formatting.md)
   - Calls `mailAdapter.insertReplyDraft(text, emailKey)`. On failure the panel tries to copy the same text to the clipboard and reports the outcome.
@@ -174,19 +173,18 @@ export interface CopilotApiClient {
 - **AC-M2-06 (Human review).** For a request needing both Registrar and International Student Services, show one compact human-review line naming both offices. Show each office once in that line. A human review has no separate escalation card or missing-information checklist. Verify that an answered email opens its draft and a refused email displays its refusal.
 - **AC-M2-07 (Pre-Send Check & Stale Invalidation)**: Clicking **Verify Draft** submits the current editable textarea text to `verifyDraft` and displays `supported` claims with clickable policy source links and `unsupported` claims highlighted as warnings. Editing the draft afterward marks the prior verification result stale until re-verified.
 - **AC-M2-17 (Reply editor and optional verification).** The reply editor shows **To** with the selected sender’s address or display name and opens in editable mode. **Review results** appears only after verification. A persistent status distinguishes **Not verified**, **Checking**, **Verified**, **Needs review**, and **Verification out of date**. Editing invalidates the previous result and returns to editing; old results remain explicitly stale. Keeping an unsupported sentence never changes its verification status or removes it from the warning count. Staff may insert a nonempty draft into Outlook without verification; only Outlook sends the actual email. Insertion and manual delivery never imply policy verification or approval.
-- **AC-M2-08 (Dual-Language Reply Toggle)**: For a non-English email (e.g., `Chinese`), toggling `EN + Native` calls `analyzeEmail` with `include_native_summary: true`, displays the native summary alongside the authoritative English text and binding disclaimer, and inserts both when clicking **Insert into Outlook**.
+- **AC-M2-08 (Dual-Language Reply Toggle)**: For an unedited draft of a non-English email (e.g., `Chinese`), toggling `EN + Native` calls `analyzeEmail` with `include_native_summary: true`, displays the native summary alongside the authoritative English text and binding disclaimer, and inserts both when clicking **Insert into Outlook**.
 - **AC-M2-09 (Scoped Policy-Grounded Follow-Up)**: In `Ask Policy`, submitting a question calls `askFollowup(record.id, question)` and renders cited policy links (or refusal styling when `decision === "refused"`). Switching to a different email shows that email's own empty/separate thread without leaking messages across emails.
-- **AC-M2-10 (Staff Review and Override)**: Submitting an override in `ReviewPopover` calls `submitReview(record.id, ...)` with the chosen `review_status`, optional `override_decision` / `override_office`, and `note`, updates the displayed status pill, and surfaces confirmation feedback.
+- **AC-M2-10 (Staff Review and Override, AC-BUTTON-04).** Staff open **Review** above the draft. The footer omits the flag and pull-from-composer controls. Submitting an override in `ReviewPopover` calls `submitReview(record.id, ...)` with the chosen `review_status`, optional `override_decision` / `override_office`, and `note`, updates the displayed status pill, and surfaces confirmation feedback.
 - **AC-M2-11 (Offline Backend Resilience & Demo Mode)**: When `HttpCopilotClient` fails with a network error, the panel shows a clean recovery card with **Retry** and **Switch to Demo Mode** (zero unhandled rejections or blank crash screens); Demo Mode renders functional triage, Pre-Send Check, and follow-up flows using `DemoFixtureClient`.
 - **AC-M2-12 (Dual Build & Theme Toggle)**: `npm run test` passes all Vitest tests offline; `npm run build` compiles the Mock Outlook sandbox; `npm run build:ext` outputs a valid MV3 `dist-ext/manifest.json` + `sidepanel.html` + `background.js` + `content-outlook.js`; Light/Dark theme toggles root `data-theme` cleanly.
+- **AC-M2-14 (English edits invalidate the native summary).** Correct a deadline in the English draft before requesting a summary, while the request is in flight, and after a summary is displayed. The panel may display and insert a native summary only for the current English text. Until a matching summary is available, the panel explains that only the English draft is available for insertion. Test the actual text inserted into the composer.
+- **AC-M2-16 (Read the incoming email in the side panel).** Once the selected message has been analyzed, the standalone panel shows its staff summary and the student's highlighted requests in the original language. Only passages found verbatim in that message's body qualify. Switching messages clears the previous message's intake. Draft insertion copies only the reply content. [Staff intake contract](02-m1-core-api-spec.md#4-acceptance-criteria)
 
 ### Pending acceptance criteria
 
 - **AC-M2-13 (Insert into the analyzed email).** With composers for emails A and B open, inserting A’s draft updates only A’s composer. If staff switch messages or tabs between analysis and insertion, or the adapter cannot uniquely associate a composer with A, every composer retains its contents and the panel reports that insertion did not occur. Exercise both the content script and the side-panel bridge.
-- **AC-M2-14 (English edits invalidate the native summary).** Correct a deadline in the English draft before requesting a summary, while the request is in flight, and after a summary is displayed. The panel may display and insert a native summary only for the current English text. Until a matching summary is available, the panel explains that only the English draft is available for insertion. Test the actual text inserted into the composer.
 - **AC-M2-15 (Private Data and sources in Pre-Send Check).** Add a synthetic student identifier and a claim supported only by an edited database policy to a draft, then run **Verify Draft** in hybrid mode. Assert that the remote model receives a redacted draft and question. Staff retain their original editable text and can locate the unsupported claim in it. Grounding requires support from `data/policies.json`. [M1 AC-M1-13 and AC-M1-15](02-m1-core-api-spec.md)
-
-- **AC-M2-16 (Read the incoming email in the side panel).** Once the selected message has been analyzed, the standalone panel shows its staff summary and the student's highlighted requests in the original language. Only passages found verbatim in that message's body qualify. Switching messages clears the previous message's intake. Draft insertion copies only the reply content. [Staff intake contract](02-m1-core-api-spec.md#4-acceptance-criteria)
 
 ## 5. Verification Plan (Vertical TDD Slices)
 
@@ -200,11 +198,11 @@ Implement one slice at a time (`red → green`) after confirming the seams above
    - Tests: `src/adapters/mail/outlook.test.ts` (`AC-M2-01`, `AC-M2-02` — jsdom DOM fixtures + XSS plain-text check + missing composer)
 3. **Slice 3 — `useCopilot` Controller Hook**:
    - Seam: `useCopilot(mailAdapter, apiClient)`
-   - Tests: `src/hooks/useCopilot.test.ts` (`AC-M2-03`, `AC-M2-04`, `AC-M2-07` stale flag, `AC-M2-08`, `AC-M2-09` scoping, `AC-M2-10`, `AC-M2-11`)
+   - Tests: `src/hooks/useCopilot.test.ts` (`AC-M2-03`, `AC-M2-04`, `AC-M2-07` stale flag, `AC-M2-08`, `AC-M2-14`, `AC-M2-09` scoping, `AC-M2-10`, `AC-M2-11`)
 4. **Slice 4 — Copilot Side Panel UI (`CopilotPanel` + subcomponents + Light/Dark tokens + `motion`)**:
    - Seam: `CopilotPanel` component with fake adapters (`@testing-library/react`)
-   - Tests: `src/components/copilot/CopilotPanel.test.tsx` (`AC-M2-05`, `AC-M2-06`, `AC-M2-07`, `AC-M2-08`, `AC-M2-09`, `AC-M2-10`, `AC-M2-11`)
+   - Tests: `src/components/copilot/CopilotPanel.test.tsx` (`AC-M2-05`, `AC-M2-06`, `AC-M2-07`, `AC-M2-08`, `AC-M2-14`, `AC-M2-09`, `AC-M2-10`, `AC-M2-11`)
 5. **Slice 5 — `OutlookInboxView` + Chrome MV3 Extension Entrypoints + Dual Build Verification**:
    - Seam: `npm run build` + `npm run build:ext` + manifest asset assertions (`AC-M2-12`)
    - Manual / browser verification: Preview `OutlookInboxView` with its docked Copilot in both themes and load the unpacked extension on `outlook.office.com`.
-6. **Pending tests.** Complete multi-composer association coverage for AC-M2-13 in `web/src/adapters/mail/outlook.test.ts` and add AC-M2-14 to `web/src/hooks/useCopilot.test.ts`. The backend protects edited drafts in hybrid verification and uses the official source snapshot. AC-M2-15 still calls for exercising both together through the editor. [API tests](../tests/test_api.py) · [Hybrid route test](../tests/test_copilot.py)
+6. **Pending tests.** Complete multi-composer association coverage for AC-M2-13 in `web/src/adapters/mail/outlook.test.ts`. The backend protects edited drafts in hybrid verification and uses the official source snapshot. AC-M2-15 still calls for exercising both together through the editor. [API tests](../tests/test_api.py) · [Hybrid route test](../tests/test_copilot.py)

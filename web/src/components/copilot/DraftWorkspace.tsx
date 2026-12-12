@@ -32,6 +32,7 @@ interface DraftWorkspaceProps {
   onChangeDraft: (text: string) => void;
   onResetDraft: () => void;
   dualLanguage: boolean;
+  nativeSummaryStale: boolean;
   loadingNative: boolean;
   onToggleDualLanguage: (enabled: boolean) => void;
   verifying?: boolean;
@@ -60,6 +61,7 @@ export function DraftWorkspace({
   onChangeDraft,
   onResetDraft,
   dualLanguage,
+  nativeSummaryStale,
   loadingNative,
   onToggleDualLanguage,
   verifying = false,
@@ -627,7 +629,11 @@ export function DraftWorkspace({
                       "Official English policy text is binding."}
                   </span>
                 </div>
-                {loadingNative ? (
+                {nativeSummaryStale ? (
+                  <p className="m-0 text-[12px]" style={{ color: "var(--ink-muted)" }}>
+                    The summary does not reflect your edits. Only the English draft will be inserted.
+                  </p>
+                ) : loadingNative ? (
                   <div
                     className="inline-flex items-center gap-1.5 text-[12px]"
                     style={{ color: "var(--ink-muted)" }}

@@ -8,16 +8,24 @@ from llm import privacy
 
 
 class PrivacyTests(unittest.TestCase):
-    def redact_with(self, text, **detected):
+    def redact_with(self, text, *, original_text=None, **detected):
         answer = {key: [] for key in (*privacy.PLACEHOLDERS, "uw_terms")}
         answer.update(detected)
         with patch("ollama.generate", return_value=SimpleNamespace(response=json.dumps(answer))):
-            return privacy.redact(text)
+            return privacy.redact(text, original_text=original_text)
 
     def test_chinese_and_lowercase_names_are_hidden(self):
         result = self.redact_with("My name is 张伟. My friend is li wei.", names=["张伟", "li wei"])
         self.assertEqual(result["redacted_text"], "My name is [NAME]. My friend is [NAME].")
         self.assertCountEqual(result["private_data"]["names"], ["张伟", "li wei"])
+
+    def test_chinese_name_without_spaces_is_retained_for_masking_after_translation(self):
+        source = "我叫王美，请问成绩单多少钱？"
+        result = self.redact_with("How much is a transcript?", original_text=source, names=["王美"])
+        self.assertEqual(result["private_data"]["names"], ["王美"])
+        self.assertEqual(result["items_hidden"], 1)
+        self.assertEqual(self.redact_with(source, names=["王美"])["redacted_text"],
+                         "我叫[NAME]，请问成绩单多少钱？")
 
     def test_name_substring_does_not_match_an_office_word(self):
         result = self.redact_with(

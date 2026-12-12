@@ -26,6 +26,7 @@ Ask Policy answers are staff conversations, not emails, and keep their current f
   body paragraphs, policy facts, and conditions are preserved; blank text stays blank.
 - AC-FMT-03: Live and Demo drafts display the same template. Copy and Outlook insertion
   retain line breaks. With a native-language summary, the closing stays at the end.
+  [AC-M2-14](03-m2-outlook-copilot-spec.md#4-acceptance-criteria) governs edits to bilingual replies.
 - AC-FMT-04: Pre-Send Check excludes the exact standard greeting and closing at
   the boundaries. The exact generated courtesy sentence (`Thank you for reaching
   out.`) and standard referral (`A staff member at the [known Office name] will

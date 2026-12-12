@@ -10,7 +10,7 @@ Conventions for code and reviews in this repository (used alongside the Fowler s
 
 ## LLM Calls & Error Handling
 
-- Route internal structured tasks through `llm.provider.generate_json(..., stage=..., temperature=0)`, which uses local `ollama.generate` by default. For direct user interaction, use `llm.provider.chat_json(messages, schema=...)` with local `ollama.chat`. Pass the redacted question and fully verified policy passages through `grounded_chat_answer` before displaying the reply. [ADR-0003](docs/adr/0003-pluggable-llm-provider-with-local-privacy-firewall.md)
+- Route internal structured tasks through `llm.provider.generate_json(..., stage=..., temperature=0)`, which uses local `ollama.generate` by default. For direct user interaction, use `llm.provider.chat_json(messages, schema=...)` with local `ollama.chat`. Pass the redacted question and fully verified policy passages through `grounded_chat_answer` before displaying the reply. [ADR-0003](adr/0003-pluggable-llm-provider-with-local-privacy-firewall.md)
 - Validate stages against `VALID_STAGES` in `llm/provider.py` so pre-redaction stages (`language`, `privacy`) never accidentally route to `LLM_PROVIDER`.
 - Keep `generate_json()` **outside** JSON-parse retry `except` blocks so deterministic provider configuration errors (`ValueError`) and HTTP/transport failures (`ConnectionError`, `httpx.TransportError`) fail fast instead of retrying 3×.
 - Raise `ValueError` when a module cannot obtain valid parsed output after 3 retries; catch `(ValueError, ConnectionError, ollama.ResponseError, TransportError)` at `main.analyze_question()` / `api/` to degrade safely to `"human"` (or `"refused"` if a private-data request was already detected), preserving known partial metadata.
@@ -25,7 +25,7 @@ Conventions for code and reviews in this repository (used alongside the Fowler s
 ## Python Style
 
 - Target Python 3.11+ standard library plus the approved dependencies in `requirements.txt` (`ollama`, `httpx`, `fastapi`, `sqlalchemy`, `uvicorn`).
-- Use canonical vocabulary from `GLOSSARY.md` across specs, production code, and tests (avoid `_Avoid_` aliases such as `PII` or `query` for domain concepts).
+- Use canonical vocabulary from [GLOSSARY.md](GLOSSARY.md) across specs, production code, and tests (avoid `_Avoid_` aliases such as `PII` or `query` for domain concepts).
 - Keep `llm/*.py` runnable both as modules (`from llm.x import ...`) and standalone scripts (`python3 llm/x.py`).
 - Preserve existing module-level docstrings documenting the function contract.
 

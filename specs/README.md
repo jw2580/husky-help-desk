@@ -5,12 +5,10 @@ The Python CLI, local API, Outlook Web side panel, and staff console use the sam
 | ID | File | Type | Status | Summary |
 |---|---|---|---|---|
 | `SPEC-000` | [00-baseline-system.md](00-baseline-system.md) | Baseline Architecture | `Active` | Core CLI pipeline, invariants (`AC-INV-*`), data contracts, and 7 `llm/` seams |
-| `PRD-001` | [01-product-roadmap.md](01-product-roadmap.md) | Product Roadmap / PRD | `Approved` | Competitive positioning, user pain points, KPIs, surface split, and M1–M3 milestones |
 | `SPEC-002` | [02-m1-core-api-spec.md](02-m1-core-api-spec.md) | Feature Spec (M1) | `Partially implemented` | Email analysis, staff draft verification, storage, reviews, and policy retrieval |
 | `SPEC-003` | [03-m2-outlook-copilot-spec.md](03-m2-outlook-copilot-spec.md) | Feature Spec (M2) | `Partially implemented` | Chrome side panel, Outlook draft insertion, dual-language replies, and Pre-Send Check |
 | `SPEC-004` | [04-m3-web-console-spec.md](04-m3-web-console-spec.md) | Feature Spec (M3) | `Partially implemented` | Chronological mail, message actions, incoming email summaries and highlights, per-email drafts, policy source previews, batch history summary and analysis APIs |
 | `SPEC-005` | [05-email-formatting.md](05-email-formatting.md) | Feature Spec | `Implemented` | Standard greeting and signature for email drafts, insertion, and body-only verification |
-| `AC-BUTTON` | [05-draft-buttons.md](05-draft-buttons.md) | Acceptance criteria | `Implemented` | Shared reply editor, optional verification and simulated send |
 
 ## Which paths exercise the live pipeline?
 
@@ -24,15 +22,11 @@ The Python CLI, local API, Outlook Web side panel, and staff console use the sam
 
 ## Reading milestone status
 
-`Partially implemented` means the main workflow exists and the milestone identifies outstanding acceptance criteria. The [baseline](00-baseline-system.md) defines the CLI behavior and regression cases, the [roadmap](01-product-roadmap.md) defines the product metrics, and each milestone lists its automated and manual checks. An offline demo, a passing unit suite, and a live Outlook or Ollama run provide different evidence.
+`Partially implemented` means the main workflow exists and the milestone identifies outstanding acceptance criteria. The [baseline](00-baseline-system.md) defines the CLI behavior and regression cases. Each milestone lists its automated and manual checks. An offline demo, a passing unit suite, and a live Outlook or Ollama run provide different evidence.
 
-## Authoring a New Spec
+## Related documents
 
-Copy [templates/feature-spec.template.md](templates/feature-spec.template.md) to the next sequential slot (`NN-short-kebab-spec.md`), add a row above, and align all terminology with [GLOSSARY.md](../GLOSSARY.md).
-
-## Related Documents
-
-- Agent instructions & commands → [AGENTS.md](../AGENTS.md)
-- Canonical domain vocabulary → [GLOSSARY.md](../GLOSSARY.md)
-- Coding & testing conventions → [CODING_STANDARDS.md](../CODING_STANDARDS.md)
-- Architecture Decision Records → [docs/adr/README.md](../docs/adr/README.md)
+- [Domain glossary](../docs/GLOSSARY.md)
+- [Coding and testing standards](../docs/CODING_STANDARDS.md)
+- [Architecture decisions](../docs/adr/README.md)
+- [Live testing instructions and results](../docs/feature-testing/README.md)

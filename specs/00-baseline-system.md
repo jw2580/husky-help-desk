@@ -5,7 +5,7 @@
 | **ID** | `SPEC-000` |
 | **Type** | Baseline Architecture |
 | **Status** | `Active` |
-| **Last Updated** | `2026-12-09` |
+| **Last Updated** | `2026-12-11` |
 
 ## 1. System Invariants
 
@@ -22,7 +22,7 @@ Typed CLI questions use the same language, privacy, routing, grounding, and extr
 
 1. **Pre-translation Safety (`AC-PIPE-01`)**: Run `is_private_request(message)` on the raw input so translation cannot strip refusal triggers.
 2. **Language & Translation (`AC-PIPE-02`)**: Call `to_english(message)`, record `result["language"]`, and re-check `is_private_request(english_text)`.
-3. **Privacy Redaction (`AC-PIPE-03`).** If translation changes the text, inspect the original question and English translation together at the privacy stage. Store only identifiers found in the original question in staff `private_data`, including names or numbers omitted by translation. These original values allow the reading pane to mask the source-language message. Pass only redacted English to downstream routing and policy tools. Preserve refusal priority if `private_request` is true. Check an English question and a multilingual fixture whose translation drops both the sender’s name and student number.
+3. **Privacy Redaction (`AC-PIPE-03`).** If translation changes the text, inspect the original question and English translation together at the privacy stage. Store only identifiers found in the original question in staff `private_data`, including names or numbers omitted by translation. Mask a detected Chinese name even when it directly touches neighboring characters, as in `我叫王美` → `我叫[NAME]`. These original values allow the reading pane to mask the source-language message. Pass only redacted English to downstream routing and policy tools. Preserve refusal priority if `private_request` is true. Check an English question and a multilingual fixture whose translation drops both the sender’s name and student number.
 4. **Request & Office Routing (`AC-PIPE-04`)**:
    - Call `request_decision(question)`: `"refused"` returns `refuse(result)`.
    - Call `classify(question)`: sets `result["office"]`. If `decision == "human"`, return greeting plus office referral and staff note.

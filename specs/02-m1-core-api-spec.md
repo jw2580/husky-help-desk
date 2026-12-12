@@ -5,8 +5,7 @@
 | **ID** | `SPEC-002` |
 | **Type** | Feature Spec (Milestone 1) |
 | **Status** | `Partially implemented` — AC-M1-09 has partial coverage. AC-M1-14 is pending. |
-| **Branch** | `testing-spec` |
-| **Last Updated** | `2026-12-09` |
+| **Last Updated** | `2026-12-11` |
 
 ## 1. Goal & Scope
 
@@ -26,7 +25,7 @@
 
 ## 2. Domain Terms
 
-All names follow [GLOSSARY.md](../GLOSSARY.md): **Email**, **Question**, **Private Data**, **Private Record**, **Office**, **Policy**, **Decision**, **Claim**, **Left Out**, **Reply**, **Details**, **Staff Note**, **History Record**, **Copilot**, **Escalation Brief**, **Pre-Send Check**, **Dual-Language Reply**, **Sender Timeline**.
+All names follow [GLOSSARY.md](../docs/GLOSSARY.md): **Email**, **Question**, **Private Data**, **Private Record**, **Office**, **Policy**, **Decision**, **Claim**, **Left Out**, **Reply**, **Details**, **Staff Note**, **History Record**, **Copilot**, **Escalation Brief**, **Pre-Send Check**, **Dual-Language Reply**, **Sender Timeline**.
 
 ## 3. Interfaces & Seams
 
@@ -153,6 +152,8 @@ SQLAlchemy selects SQLite or PostgreSQL through `DATABASE_URL`. [SPEC-004](04-m3
 - Attribute unverified authority, approval and eligibility claims to the sender; never present them as established facts. Summarize only the current message, excluding quoted earlier correspondence. Include conditional questions such as “If I cancel on November 20, how much will I pay?” in the exact source highlights, even when the model misses their request label. Reject malformed model output safely. Test these contracts offline and evaluate summary meaning separately with synthetic local-Ollama cases; a nonempty summary alone is not a semantic pass.
 
 - **AC-M1-19 (Live Ask Policy).** Reuse the stored redacted email context and redact the new staff question before retrieval, drafting, verification and local `ollama.chat()` (`llama3.2` by default). If no verified policy answers the question, explicitly state that the available UW policies cannot fully answer it, including requests requiring individual staff judgment. Preserve the existing refusal and unsupported-claim guards. Demo adapters and UI remain unchanged. Test the HTTP follow-up route with mocked Ollama calls, inspect the model messages for all four identifier placeholders, and retain the existing Demo tests.
+
+- **AC-M1-20 (Local Docker pilot).** Compose publishes the API and PostgreSQL on loopback only. The image includes only `data/policies.json` from the data directory. Exclude staff History Records, Private Records, local databases and credentials from the build context. The API reads the host's `data/history.json` through a read-only mount for batch summaries.
 
 ## 5. Verification Plan (Vertical TDD Slices)
 

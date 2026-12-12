@@ -2,7 +2,9 @@ __pycache__/
 *.pyc
 .DS_Store
 *.db
-/data/hhd.db
+*.db-wal
+*.db-shm
+*.db-journal
 node_modules/
 /web/dist/
 /web/dist-ext/
@@ -11,5 +13,9 @@ node_modules/
 /validate_workflow.py
 /data/regression_testing.json
 
-# Local Python environment
+# Local development settings
 .venv/
+.env
+.env.*
+!.env.example
+/AGENTS.md

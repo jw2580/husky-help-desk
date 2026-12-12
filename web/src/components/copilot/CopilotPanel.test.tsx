@@ -152,6 +152,13 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
     expect(await navigator.clipboard.readText()).toBe(
       `Hi,\n\n${HUMAN_RECORD.reply}\n\n---\nChinese Summary (English text is binding.):\n退课费为20美元。\n\nBest wishes,\nHusky Help Desk`,
     );
+    const draft = screen.getByRole("textbox", { name: "Reply draft" });
+    await user.clear(draft);
+    await user.paste("Please confirm the fee with staff.");
+    expect(screen.queryByText("退课费为20美元。")).toBeNull();
+    expect(screen.getByText(/Only the English draft will be inserted/)).toBeVisible();
+    await user.click(insert);
+    expect(await navigator.clipboard.readText()).toBe("Please confirm the fee with staff.");
   });
 
   it("shows the incoming summary and exact request excerpts in the side panel, hiding excerpts in redacted mode", async () => {

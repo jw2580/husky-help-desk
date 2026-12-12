@@ -48,7 +48,7 @@ ollama pull llama3.2
 python -m uvicorn api.app:create_app --factory --reload
 ```
 
-Open Live mode and choose **Simulate incoming email** from the mailbox **…** menu. Try a fresh synthetic question such as “¿Cuánto cuesta una copia de mi expediente académico oficial?” Open its analysis to inspect the language, redacted text, office, and policy-backed reply. Choose **EN + Spanish** to read a Spanish summary alongside the authoritative English text. Live mode runs the Python pipeline for a new email and reuses a cached analysis for an unchanged one. The web console supplies the simulated mailbox in both modes. [Open Live mode](http://localhost:5173/?mode=live) · [API health](http://127.0.0.1:8000/api/health)
+Open Live mode and choose **Simulate incoming email** from the mailbox **…** menu. Try a fresh synthetic question such as “¿Cuánto cuesta una copia de mi expediente académico oficial?” Open its analysis to inspect the language, redacted text, office, and policy-backed reply. Choose **EN + Spanish** to read a Spanish summary alongside the authoritative English text. If you edit the English reply, the panel hides the original summary and inserts or copies only your English draft. Live mode runs the Python pipeline for a new email and reuses a cached analysis for an unchanged one. The web console supplies the simulated mailbox in both modes. [Open Live mode](http://localhost:5173/?mode=live) · [API health](http://127.0.0.1:8000/api/health)
 
 ### Use the Chrome side panel with Outlook Web
 
@@ -81,7 +81,7 @@ Each batch email appends one record to `data/history.json`, including repeat run
 
 ## Data and operating limits
 
-This is a single-operator local pilot. Keep both model providers on their default local Ollama settings when handling private text. The CLI history, API database, and staff history export contain the original messages and extracted identifiers. The API uses SQLite by default. Its pilot endpoints have no sign-in. [Storage decision](docs/adr/0001-private-data-in-history-not-private-records.md) · [Provider settings](docs/adr/0003-pluggable-llm-provider-with-local-privacy-firewall.md)
+This is a single-operator local pilot. Keep both model providers on their default local Ollama settings when handling private text. The CLI history, API database, and staff history export contain the original messages and extracted identifiers. The API uses SQLite by default. Its pilot endpoints have no sign-in. The optional [Docker Compose setup](docker-compose.yml) binds the API and PostgreSQL to localhost. The image includes only `policies.json` from the data directory. Compose mounts `data/history.json` read-only for batch reports. Keep local credentials in an untracked `.env` file. [Storage decision](docs/adr/0001-private-data-in-history-not-private-records.md) · [Provider settings](docs/adr/0003-pluggable-llm-provider-with-local-privacy-firewall.md)
 
 Live analysis, Ask Policy and Verify Draft use the official text loaded from `data/policies.json` at API startup. The **Policies** editor saves staff changes in the SQL catalog. The API can identify recurring gaps and run a proposed change against historical emails. To change the official evidence used for live replies, update the official file and restart the API. [Official policy file](data/policies.json) · [Policy API](specs/02-m1-core-api-spec.md) · [Analysis endpoints](specs/04-m3-web-console-spec.md#3-interfaces--seams)
 

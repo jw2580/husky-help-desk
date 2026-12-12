@@ -1,14 +1,12 @@
 # Phase 3 — Live email feature testing
 
-The original package is described below. The latest summary-specific checks and integrated teammate tests are listed under [Current integration](#current-integration).
-
-Target working branch: `feature/email-summary`. This package adds only test fixtures, an opt-in runner, and documentation; it does not change product logic or the Phase 1 scorer.
+Use these checks to exercise email analysis and draft verification with local Ollama. See [Current integration](#current-integration) for the separate summary tests and their results.
 
 ## Files
 
 - `data/my_cases/email_feature_tests.json`: 10 synthetic emails, expected intake/routing/reply properties, and 18 edited-draft verification variants.
 - `tests/live_email_feature_checks.py`: calls the real FastAPI analyze and verify endpoints in-process using TestClient and local Ollama llama3.2, with a fresh temporary SQLite database. No existing inbox/history is modified; no mail is sent.
-- `docs/feature-testing/email_feature_test_report.md`: original manual testing report, including screenshot evidence index. Manual observations remain unchanged.
+- [Manual testing report and screenshot evidence index](email_feature_test_report.md)
 
 ## Run from repository root
 
@@ -27,15 +25,21 @@ The runner does not require Vite or a separately running FastAPI server. It forc
 
 PASS/FAIL checks are expectations, not frozen observations. Original-draft proof is recorded as OBSERVED (or ERROR on request failure); manual inspection remains necessary for semantic summary accuracy, visual highlights, translations and template wording. Reply content assertions use simple case-insensitive substring checks and may flag valid paraphrases. TC10 proof is N/A by design. The runner mirrors UI verification by using retrieved policy IDs when available, otherwise all official policies. It does not assert UI rendering or actual send behavior. Reported model checks may vary across runs and should not overwrite the original manual results.
 
-Validation performed when preparing this package: Python syntax compilation and offline fixture/assertion smoke check (10 cases, 18 variants). Live Ollama execution has not been performed in the packaging environment because Ollama and the full Python dependencies are unavailable there.
+## Recorded live runs
 
-## Recorded live run
+In the original December 11, 2026 run, 6 of 10 cases passed every automated assertion. The [report](email_feature_test_report.md) describes the failures. The [original results](hhd-phase3-results.json) preserve the complete run.
 
-The tester subsequently ran all ten cases on the local feature/email-summary branch on December 11, 2026: 6/10 cases met all assertions. The report includes the separate automated-results section, and hhd-phase3-results.json preserves the original machine-readable output. The preparation-environment limitations above still apply to the packaging environment.
+The December 11 pre-merge rerun with local `llama3.2` passed 7 of 10 cases with the same fixtures. TC01 completed without an HTTP error and TC03 returned request highlights. Three cases still missed expectations.
+
+| Case | Remaining issue |
+|---|---|
+| TC03 · Winter housing cancellation | The draft referred the student to staff and omitted the cancellation charge and StarRez instructions. No policy was cited. Verification flagged both correct fee examples. |
+| TC05 · Reduced course load | The draft correctly referred the approval request to staff. The expected policy citation was missing. |
+| TC08 · Tuition and housing | Both policies were retrieved. The draft referred the student to staff and omitted the tuition deadline and housing prepayment. |
+
+The separate CLI blind batch passed all ten cases in an isolated directory. Seven replies included the expected policy text, two referred the student to staff and one refused a private-data request. The synthetic private record stayed unchanged. [Batch procedure](../../specs/00-baseline-system.md#ac-pipe-08--live-batch-regression)
 
 ## Current integration
-
-The `ui/v2` history includes the original commits `299925e` (Stan's history tests), `7310da7` (Ivie's Ask Policy changes), and `de0870a` (Ivie's Details fixes), followed by compatibility and summary-testing updates.
 
 - `tests/test_classify_history.py` retains all 16 history scenarios, adapted to the current shared CLI/API contract. It uses `data/my_cases/history_test.json` in temporary storage, counts all distinct policy citations, and treats legacy verification status as Unknown.
 - Ask Policy includes the explicit policy-limit response and its HTTP tests, including early staff referral and isolated local-provider settings. Details retains both decimal-amount and shared-deadline regression tests.
@@ -49,4 +53,4 @@ python3 -m unittest tests.test_intake tests.test_intake_evaluation tests.test_cl
 OLLAMA_HOST=http://127.0.0.1:11434 python3 tests/live_intake_checks.py --repeat 2 --output /tmp/hhd-intake-new-run.json
 ```
 
-Use a new result filename for every run. Existing cached emails need **Re-analyze email** to use the updated summary prompt. Policy verification's historical failures still need a separate Live retest. Search still covers only the first 100 loaded emails; its `it.fails` case documents that limit. Ask Policy's HTTP tests mock model calls and do not replace a real-model conversation evaluation.
+Use a new result filename for every run. Existing cached emails need **Re-analyze email** to use the updated summary prompt. Search still covers only the first 100 loaded emails; its `it.fails` case documents that limit. Ask Policy's HTTP tests mock model calls and do not replace a real-model conversation evaluation.

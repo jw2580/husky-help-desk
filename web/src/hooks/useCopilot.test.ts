@@ -133,18 +133,28 @@ describe("useCopilot controller (AC-M2-03, 04, 07, 08, 09, 10, 11)", () => {
     const email = makeEmail("Fee");
     const adapter = new MockInboxAdapter(email);
     const client = makeClient({ analyzeEmail: vi.fn().mockImplementation(async req =>
-      makeRecord(req, { final_reply: "Hello, my edited reply. Regards, Staff." })) });
+      makeRecord(req, {
+        final_reply: "Hello, my edited reply. Regards, Staff.",
+        language: "Chinese",
+        native_summary: { language: "Chinese", summary: "原文摘要", disclaimer: "English is binding." },
+      })) });
     const editedDrafts = new Map<string, string>();
     const { result } = renderHook(() => useCopilot(adapter, client, 650, { editedDrafts }));
     await act(async () => { await Promise.resolve(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(650); });
     expect(result.current.draftText).toBe("Hello, my edited reply. Regards, Staff.");
+    await act(async () => { await result.current.toggleDualLanguage(true); });
+    await act(async () => { await result.current.insertDraft(); });
+    expect(await adapter.readComposeDraft()).toBe("Hello, my edited reply. Regards, Staff.");
     act(() => result.current.setDraftText("A new edit."));
     await act(async () => { adapter.setActiveEmail(null); });
     await act(async () => { adapter.setActiveEmail(email); });
     await act(async () => { await vi.advanceTimersByTimeAsync(650); });
     expect(result.current.draftText).toBe("A new edit.");
     expect(result.current.draftDirty).toBe(true);
+    await act(async () => { await result.current.toggleDualLanguage(true); });
+    await act(async () => { await result.current.insertDraft(); });
+    expect(await adapter.readComposeDraft()).toBe("A new edit.");
     act(() => result.current.resetDraft());
     expect(result.current.draftText).toBe("Hi,\n\nReply for Fee.\n\nBest wishes,\nHusky Help Desk");
   });
@@ -323,6 +333,65 @@ describe("useCopilot controller (AC-M2-03, 04, 07, 08, 09, 10, 11)", () => {
     expect(inserted).toContain("Reply for FAFSA申请.");
     expect(inserted).toContain("请在2027年2月1日前申请。");
     expect(inserted).toContain("Official English policy text is binding.");
+  });
+
+  it.each(["before", "during", "after"] as const)(
+    "inserts English only when staff edit %s a summary request (AC-M2-14)",
+    async (timing) => {
+      const email = makeEmail("FAFSA申请");
+      const initial = makeRecord(email, { language: "Chinese", reply: "Apply by February 1." });
+      let resolve!: (record: AnalyzeEmailResponse) => void;
+      const pending = new Promise<AnalyzeEmailResponse>((done) => { resolve = done; });
+      const analyzeEmail = vi.fn().mockResolvedValueOnce(initial).mockReturnValue(pending);
+      const adapter = new MockInboxAdapter(email);
+      const client = makeClient({ analyzeEmail });
+      const { result } = renderHook(() => useCopilot(adapter, client));
+      await act(async () => { await Promise.resolve(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(650); });
+
+      const corrected = "Apply by February 8.";
+      const edit = () => act(() => result.current.setDraftText(corrected));
+      if (timing === "before") edit();
+      let request!: Promise<void>;
+      act(() => { request = result.current.toggleDualLanguage(true); });
+      if (timing === "during") edit();
+      await act(async () => {
+        resolve({
+          ...initial,
+          native_summary: { language: "Chinese", summary: "请在2月1日前申请。", disclaimer: "English is binding." },
+        });
+        await request;
+      });
+      if (timing === "after") edit();
+      await act(async () => { await result.current.insertDraft(); });
+      expect(await adapter.readComposeDraft()).toBe(corrected);
+      if (timing === "before") expect(analyzeEmail).toHaveBeenCalledTimes(1);
+      else {
+        act(() => result.current.resetDraft());
+        await act(async () => { await result.current.insertDraft(); });
+        expect(await adapter.readComposeDraft()).toContain("请在2月1日前申请。");
+      }
+    },
+  );
+
+  it("does not carry an older summary into a refreshed reply for the same email", async () => {
+    const email = makeEmail("FAFSA申请");
+    const initial = makeRecord(email, {
+      language: "Chinese", reply: "Apply by February 1.",
+      native_summary: { language: "Chinese", summary: "请在2月1日前申请。", disclaimer: "English is binding." },
+    });
+    const adapter = new MockInboxAdapter(email);
+    const client = makeClient();
+    const { result, rerender } = renderHook(
+      (hydratedRecord) => useCopilot(adapter, client, 650, { hydratedRecord }),
+      { initialProps: initial },
+    );
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await result.current.toggleDualLanguage(true); });
+    rerender({ ...initial, reply: "Apply by February 8.", native_summary: null, updated_at: "2026-12-10" });
+    act(() => result.current.resetDraft());
+    await act(async () => { await result.current.insertDraft(); });
+    expect(await adapter.readComposeDraft()).toBe("Hi,\n\nApply by February 8.\n\nBest wishes,\nHusky Help Desk");
   });
 
   it("scopes follow-up threads per active email (AC-M2-09) and handles offline errors (AC-M2-11)", async () => {

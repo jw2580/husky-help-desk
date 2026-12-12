@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt "psycopg[binary]>=3.2,<4"
 COPY main.py ./
 COPY api ./api
 COPY llm ./llm
-COPY data ./data
+COPY data/policies.json ./data/
 
 RUN useradd --create-home --uid 10001 appuser && chown -R appuser:appuser /app
 USER appuser

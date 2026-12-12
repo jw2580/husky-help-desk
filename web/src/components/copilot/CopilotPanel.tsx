@@ -574,6 +574,7 @@ export function CopilotPanel({
                     onChangeDraft={copilot.setDraftText}
                     onResetDraft={copilot.resetDraft}
                     dualLanguage={copilot.dualLanguage}
+                    nativeSummaryStale={copilot.nativeSummaryStale}
                     loadingNative={copilot.loadingNative}
                     onToggleDualLanguage={(val) => void copilot.toggleDualLanguage(val)}
                     verifying={copilot.verifying}

@@ -325,7 +325,10 @@ def redact(text, *, original_text=None):
     replacements.sort(key=lambda entry: len(entry[0]), reverse=True)
 
     for item, placeholder, key in replacements:
-        pattern = r"(?<!\w)" + re.escape(item) + r"(?!\w)"
+        pattern = re.escape(item)
+        # Names in uncased scripts such as Chinese can touch adjacent words.
+        if key != "names" or item.lower() != item.upper():
+            pattern = r"(?<!\w)" + pattern + r"(?!\w)"
         redacted_source, count = re.subn(pattern, placeholder, redacted_source)
         if translated:
             redacted_english = re.sub(pattern, placeholder, redacted_english)

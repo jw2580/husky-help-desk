@@ -107,6 +107,8 @@ export function useCopilot(
   const [draftDirty, setDraftDirty] = useState<boolean>(false);
   const [dualLanguage, setDualLanguage] = useState<boolean>(false);
   const [loadingNative, setLoadingNative] = useState<boolean>(false);
+  // The API summarizes the generated reply, never a staff edit or a saved final reply.
+  const generatedReply = record ? formatEmailReply(record.reply) : "";
 
   const [preSendResult, setPreSendResult] = useState<DraftVerifyResponse | null>(null);
   const [preSendStale, setPreSendStale] = useState<boolean>(false);
@@ -336,7 +338,9 @@ export function useCopilot(
       setRecord(hydratedRecord);
       return;
     }
+    const sameReply = record.reply === hydratedRecord.reply;
     if (
+      sameReply &&
       record.review_status === hydratedRecord.review_status &&
       record.override_decision === hydratedRecord.override_decision &&
       record.override_office === hydratedRecord.override_office &&
@@ -346,7 +350,7 @@ export function useCopilot(
     setRecord({
       ...record,
       ...hydratedRecord,
-      native_summary: record.native_summary ?? hydratedRecord.native_summary,
+      native_summary: hydratedRecord.native_summary ?? (sameReply ? record.native_summary : null),
     });
   }, [hydratedRecord, activeKey, loadDraft]);
 
@@ -440,6 +444,7 @@ export function useCopilot(
     async (enabled: boolean) => {
       setDualLanguage(enabled);
       if (!enabled || !activeEmailRef.current || !record) return;
+      if (draftTextRef.current.trim() !== generatedReply) return;
       if (record.native_summary || !isNonEnglish(record.language)) return;
       const targetKey = activeKeyRef.current;
       setLoadingNative(true);
@@ -454,7 +459,7 @@ export function useCopilot(
         }
       }
     },
-    [record, runAnalysis],
+    [record, runAnalysis, generatedReply],
   );
 
   const verifyCurrentDraft = useCallback(async () => {
@@ -529,7 +534,8 @@ export function useCopilot(
   }, [apiClient, record, showToast, setDraftText]);
 
   const insertDraft = useCallback(async (): Promise<InsertResult> => {
-    const text = formatInsertText(draftTextRef.current, record, dualLanguage);
+    const draft = draftTextRef.current.trim();
+    const text = formatInsertText(draft, record, dualLanguage && draft === generatedReply);
     if (!text) {
       const empty: InsertResult = { ok: false, method: "failed", message: "Draft is empty." };
       showToast("Draft is empty.", "warning");
@@ -551,7 +557,7 @@ export function useCopilot(
     }
     showToast(result.message ?? "Open a Reply box first to insert.", "warning");
     return result;
-  }, [dualLanguage, mailAdapter, record, showToast]);
+  }, [dualLanguage, generatedReply, mailAdapter, record, showToast]);
 
   const sendFollowup = useCallback(
     async (rawQuestion: string) => {
@@ -644,6 +650,7 @@ export function useCopilot(
 
   const followupMessages = activeKey ? (followupByKey[activeKey] ?? []) : [];
   const askingFollowup = activeKey ? Boolean(askingByKey[activeKey]) : false;
+  const nativeSummaryStale = draftText.trim() !== generatedReply;
 
   return {
     activeEmail,
@@ -659,7 +666,8 @@ export function useCopilot(
     resetDraft,
     pullFromComposer,
     dualLanguage,
-    loadingNative,
+    nativeSummaryStale,
+    loadingNative: loadingNative && !nativeSummaryStale,
     toggleDualLanguage,
     preSendResult,
     preSendStale,

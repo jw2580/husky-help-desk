@@ -42,9 +42,11 @@ PRIVACY_SCHEMA = {
 }
 # The LLM sometimes lists these words as names. They are never names, so never hide them.
 NOT_NAMES = ["someone", "somebody", "anyone", "everyone", "nobody", "neighbor", "neighbors",
-             "owner", "resident", "residents", "we", "they", "i", "me", "my"]
+             "owner", "resident", "residents", "we", "they", "i", "me", "my",
+             "thanks", "regards", "sincerely", "gracias", "saludos", "谢谢"]
 PROTECTED_TERMS = [
     "MyUW", "UW NetID", "Duo", "FAFSA", "Canvas", "Workday", "Husky Card",
+    "Parchment", "StarRez", "ISS", "MyISSS", "WASFA",
     "UW Registrar", "HuskyHelpDesk", "University of Washington", "UW-IT",
     "Office of the University Registrar", "International Student Services",
     "Office of Student Financial Aid", "Housing & Food Services",
@@ -53,6 +55,11 @@ PROTECTED_TERMS = [
 # These patterns back up the model for clearly formatted contact information.
 # Student numbers require a label so ordinary fees, dates and reference codes stay.
 EMAIL_PATTERN = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
+SIGNATURE_NAME = re.compile(
+    r"^[ \t]*(?:(?:thanks|thank you)(?: for [^.!?\r\n]+)?|best(?: wishes| regards)?|"
+    r"(?:kind |warm )?regards|sincerely|gracias|saludos|谢谢)[,.!，。！]?[ \t]*\r?\n\s*"
+    r"([^\W\d_]+(?:[-'’][^\W\d_]+)*)\s*\Z", re.IGNORECASE | re.MULTILINE
+)
 STUDENT_NUMBER_PATTERN = re.compile(
     r"\b(?:student\s*(?:(?:identification\s+)?(?:id|number|no\.?|#))|UW\s+id|my\s+id)"
     r"\s*(?:is\s*|[:#=]\s*)?([0-9]{7})(?!\w)", re.IGNORECASE
@@ -252,6 +259,20 @@ def formatted_private_data(text):
     return result
 
 
+def mask_stored_signature(text, body, private_data):
+    """Protect older mailbox records on read without re-running triage or changing reviews."""
+    match = SIGNATURE_NAME.search(text)
+    if not match or not should_hide(match[1], "names", text, []):
+        return text, private_data
+    name = match[1]
+    masked = re.sub(r"(?<!\w)" + re.escape(name) + r"(?!\w)", PLACEHOLDERS["names"], text)
+    original = SIGNATURE_NAME.search(body)
+    if original and should_hide(original[1], "names", body, []):
+        names = list(dict.fromkeys([*private_data.get("names", []), original[1]]))
+        private_data = {**private_data, "names": names}
+    return masked, private_data
+
+
 def redact(text, *, original_text=None):
     translated = original_text is not None and original_text != text
     extraction_text = original_text + "\n\n" + text if translated else text
@@ -315,6 +336,11 @@ def redact(text, *, original_text=None):
     # Collect valid personal details and their placeholders.
     replacements = []
     fallback = formatted_private_data(extraction_text)
+    # A translation may omit or respell the final signature.
+    for message in (original_text, text) if translated else (text,):
+        signature = SIGNATURE_NAME.search(message)
+        if signature:
+            fallback["names"].append(signature.group(1))
 
     for key in PLACEHOLDERS:
         for item in dict.fromkeys(answer[key] + fallback[key]):

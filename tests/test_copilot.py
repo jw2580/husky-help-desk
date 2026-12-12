@@ -326,6 +326,55 @@ class CopilotTests(unittest.TestCase):
         self.assertNotIn(bad_claim, out["answer"])
         self.assertIn("approved by ISS", out["answer"])
 
+    def test_narrow_followups_quote_only_the_relevant_verified_fact(self):
+        cost = "An official transcript costs $13 for each copy."
+        pickup = "Paper transcripts can no longer be picked up at a campus registration office."
+        for question, expected in [
+            ("How much does each copy cost?", cost),
+            ("Can I pick up an official transcript on campus?", pickup),
+            ("How much is it and can I pick it up on campus?", TRANSCRIPTS["text"]),
+        ]:
+            with self.subTest(question=question):
+                result = self.followup_for(question, TRANSCRIPTS)
+                self.assertEqual(result["answer"], expected)
+                self.assertEqual([p["id"] for p in result["policies"]], ["transcripts"])
+
+    def followup_for(self, question, policy):
+        draft = {"policies": [policy], "answer": policy["text"], "needs_human": False}
+        with patch.object(copilot, "redact", return_value={"redacted_text": question}), \
+                patch.object(copilot, "request_decision", return_value="answered"), \
+                patch.object(copilot, "draft_policy_answer", return_value=draft), \
+                patch("ollama.chat", return_value={"message": {"content": '{"passages":[1]}'}}):
+            return copilot.answer_followup(question, "Question about " + policy["title"], [policy])
+
+    def test_followup_keeps_fee_exceptions_and_special_durations(self):
+        policies = [
+            ("What is the fee?", "The fee is $15. It is waived if you cancel within one week."),
+            ("What is the fee?", "The fee is $15. If eligible, you can request a waiver."),
+            ("How much is the housing prepayment and when do I pay it?",
+             "A $500 prepayment is required for on-campus housing. "
+             "Paying the prepayment is the last step in submitting your housing application."),
+            ("How long is the signature valid?", "A travel signature is valid for one year. "
+             "For F-1 students on OPT, a travel signature is valid for six months."),
+        ]
+        for question, text in policies:
+            with self.subTest(question=question):
+                policy = dict(TRANSCRIPTS, text=text)
+                self.assertEqual(self.followup_for(question, policy)["answer"], text)
+
+    def test_followup_answers_the_public_fee_but_refers_a_waiver(self):
+        question = "How much is the transcript fee, and can you waive it for me?"
+        draft = {"policies": [TRANSCRIPTS], "answer": TRANSCRIPTS["text"], "needs_human": False}
+        with patch.object(copilot, "redact", return_value={"redacted_text": question}), \
+                patch.object(copilot, "request_decision", return_value="human"), \
+                patch.object(copilot, "draft_policy_answer", return_value=draft), \
+                patch("ollama.chat", return_value={"message": {"content": '{"passages":[1]}'}}):
+            result = copilot.answer_followup(question, "", [TRANSCRIPTS])
+        self.assertEqual(result["decision"], "human")
+        self.assertIn("$13", result["answer"])
+        self.assertIn("staff member", result["answer"])
+        self.assertNotIn("waived", result["answer"])
+
     def test_followup_refers_to_staff_if_chat_fails_or_adds_a_claim(self):
         for response in (ConnectionError("offline"), {"message": {"content": json.dumps(
                 {"passages": ["We can waive the fee."]})}}):

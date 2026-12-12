@@ -10,6 +10,20 @@ CASES = {case["id"]: case for case in json.loads(
 
 
 class IntakeEvaluationTests(unittest.TestCase):
+    def test_a_possible_drop_is_not_a_current_status(self):
+        case = CASES["conditional_course_drop"]
+        request = "The student asks about the late drop fee, a waiver and reduced course load approval"
+        highlights = case["highlights"]
+        self.assertEqual(assess(case, {
+            "summary": request + " if they are below full-time enrollment after dropping a class.",
+            "request_highlights": highlights,
+        }), [])
+        for extra in ("They are below full-time enrollment.", "They also express gratitude."):
+            with self.subTest(extra=extra):
+                self.assertTrue(assess(case, {
+                    "summary": request + ". " + extra, "request_highlights": highlights,
+                }))
+
     def test_negated_refund_is_allowed_but_an_invented_refund_request_is_not(self):
         case = CASES["negated_request"]
         self.assertEqual(assess(case, {

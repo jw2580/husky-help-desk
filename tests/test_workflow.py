@@ -221,11 +221,14 @@ class WorkflowTests(unittest.TestCase):
     def test_individual_request_keeps_named_referral(self):
         self.private_data["emails"] = ["ann@example.com"]
         self.decision.return_value = "human"
+        question = "Can you waive my fee? How much will I personally owe?"
+        self.redact.return_value["redacted_text"] = question
         with patch.object(main, "available_policies") as lookup:
-            result = main.handle_question("Waive the fee for me.")
+            result = main.handle_question(question)
         lookup.assert_not_called()
         self.assertEqual(result["decision"], "human")
         self.assertIn("Office of the University Registrar will help", result["reply"])
+        self.assertIsNone(result["policy"])
         self.assertEqual(result["private_data"], self.private_data)
 
     def test_approval_request_retains_staff_policy_link_without_issuing_a_ruling(self):
@@ -266,6 +269,24 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(result["decision"], "human")
         self.assertIn("Housing & Food Services will help", result["reply"])
         self.assertEqual(context["fact_check_status"], "supported")
+
+    def test_prepayment_amount_is_answered_while_waiver_goes_to_staff(self):
+        policy = next(p for p in utils.load_data("policies.json") if p["id"] == "housing_prepayment")
+        question = ("I'm applying for on-campus housing. How much is the required prepayment, "
+                    "and can you waive it for me because of my financial situation?")
+        self.decision.return_value = "human"
+        self.classify.return_value = {"office": "housing"}
+        self.redact.return_value["redacted_text"] = question
+        self.draft.return_value = {"policies": [policy], "answer": policy["text"], "needs_human": False}
+        chat_response = {"message": {"content": '{"passages": [1]}'}}
+        for interactive in (False, True):
+            with self.subTest(interactive=interactive), patch("ollama.chat", return_value=chat_response):
+                result, context = main.analyze_question(question, interactive=interactive)
+                self.assertIn("A $500 prepayment is required for on-campus housing.", result["reply"])
+                self.assertIn("Housing & Food Services will help", result["reply"])
+                self.assertNotIn("waived", result["reply"])
+                self.assertEqual(result["decision"], "human")
+                self.assertEqual(context["fact_check_status"], "supported")
 
     def test_unsupported_sentence_is_only_in_history(self):
         bad_claim = "Pickup is free."

@@ -5,7 +5,7 @@
 | **ID** | `SPEC-004` |
 | **Type** | Feature Spec (Milestone 3) |
 | **Status** | `Partially implemented` — Mail, Policies and analysis APIs implemented. AC-M3-11 through AC-M3-13 are pending. |
-| **Last Updated** | `2026-12-11` |
+| **Last Updated** | `2026-12-12` |
 
 ## 1. Goal & Scope
 
@@ -93,6 +93,8 @@ Adds wide-screen console methods alongside existing M2 single-email methods (imp
 - `runShadowReplay(req, signal?) -> Promise<ShadowReplayResponse>`
 
 **Demo Mode** seeds its inbox from `SAMPLE_EMAILS`. Its optional `setEmailUnread` and `recordSandboxReply` methods track simulated mailbox activity. For seeded samples, only read flags and recorded reply timestamps are saved locally. Added demo messages live in the current client session. Live FastAPI exposes neither mailbox action. The Demo adapter uses token overlap to simulate replay for test callers. Live replay runs the policy pipeline over historical records.
+
+For **AC-M3-04**, verify that a graduate school application asking for a transcript fee gets the Registrar's transcript policy and the $13 price. The graduating-student follow-up still uses the reduced course load policy. A prepayment waiver goes to Housing staff with the prepayment policy. A cancellation fee waiver keeps the cancellation policy.
 
 ### 3.4 Frontend Layout Additions (`web/src/components/console/`)
 ```text

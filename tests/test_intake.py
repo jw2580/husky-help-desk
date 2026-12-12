@@ -71,19 +71,30 @@ class IntakeTests(unittest.TestCase):
             result = summarize_intake("I have a housing assignment. " + question, question, {})
         self.assertEqual(result["request_highlights"], [question])
 
+    def test_standalone_greetings_and_thanks_do_not_compete_with_real_requests(self):
+        request = "Please send me a copy of the thank-you letter."
+        body = f"Hi,\n{request}\nThank you for your help!"
+        with patch("ollama.generate", return_value={"response": json.dumps({
+            "summary": "The sender requests a copy of a thank-you letter.", "labels": {"1": ASK},
+        })}) as model:
+            result = summarize_intake(body, body, {})
+        self.assertEqual(result["request_highlights"], [request])
+        self.assertNotIn("Thank you for your help", model.call_args.kwargs["prompt"])
+
     def test_multilingual_requests_are_original_ordered_passages_and_private_data_stays_local(self):
         body = "Hola.\n¿Puede revisar mi caso, Alex Rivera? ¿Cuánto cuesta una copia?\nGracias."
         english = "Can you review my case, [NAME]? How much does a copy cost?"
         summary = "The student asks for a case review and the price of a copy."
         env = {"LLM_PROVIDER": "openai", "PRE_REDACTION_LLM_PROVIDER": "openai"}
         with patch.dict(os.environ, env), patch("httpx.post") as cloud, patch("ollama.generate", return_value={
-            "response": json.dumps({"summary": summary, "labels": {"1": OTHER, "3": ASK, "2": ASK, "4": OTHER}})
+            "response": json.dumps({"summary": summary, "labels": {"2": ASK, "1": ASK}})
         }) as local:
             result = summarize_intake(body, english, {"names": ["Alex Rivera"]})
         self.assertEqual(result, {"summary": summary, "request_highlights": [
             "¿Puede revisar mi caso, Alex Rivera?", "¿Cuánto cuesta una copia?",
         ]})
         self.assertNotIn("Alex Rivera", local.call_args.kwargs["prompt"])
+        self.assertNotIn("Gracias", local.call_args.kwargs["prompt"])
         self.assertIn("[NAME]", local.call_args.kwargs["prompt"])
         cloud.assert_not_called()
 

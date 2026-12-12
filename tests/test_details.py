@@ -8,12 +8,44 @@ from llm.details import extract
 
 
 class DetailsTests(unittest.TestCase):
-    def extract_candidates(self, policy, dates):
+    def extract_candidates(self, policy, dates, documents=()):
         response = SimpleNamespace(response=json.dumps({
-            "deadlines": dates, "fees": [], "required_documents": [],
+            "deadlines": dates, "fees": [], "required_documents": documents,
         }))
         with patch("ollama.generate", return_value=response):
             return extract(policy)
+
+    def test_keeps_required_forms_but_excludes_submission_portals(self):
+        for portal in ["StarRez Housing Portal", "student portal"]:
+            with self.subTest(portal=portal):
+                policy = f"Submit the Portal Access Form and a passport through the {portal}."
+                result = self.extract_candidates(policy, [], ["Portal Access Form", "passport", portal])
+                self.assertEqual(result["required_documents"], ["Portal Access Form", "passport"])
+
+    def test_transcripts_for_order_or_viewing_are_not_required_documents(self):
+        policy = ("Order an official UW transcript online through Parchment. "
+                  "Paper transcripts can no longer be ordered or picked up at a campus registration office. "
+                  "An official transcript costs $13 for each copy. You can view your unofficial transcript in MyUW.")
+        result = self.extract_candidates(policy, [], [
+            "official UW transcript", "Paper transcripts", "official transcript", "unofficial transcript",
+        ])
+        self.assertEqual(result["fees"], ["$13"])
+        self.assertEqual(result["required_documents"], [])
+
+    def test_document_supplied_to_order_another_document_is_required(self):
+        policy = ("An official transcript costs $13. "
+                  "Submit an official transcript to order a replacement diploma.")
+        result = self.extract_candidates(policy, [], ["official transcript", "replacement diploma"])
+        self.assertEqual(result["required_documents"], ["official transcript"])
+
+    def test_order_references_do_not_hide_explicit_requirements(self):
+        for policy, document in [
+            ("Submit the Transcript Order Form with your request.", "Transcript Order Form"),
+            ("An official transcript is required for this order.", "official transcript"),
+        ]:
+            with self.subTest(policy=policy):
+                result = self.extract_candidates(policy, [], [document])
+                self.assertEqual(result["required_documents"], [document])
 
     def test_preserves_complete_decimal_amounts(self):
         for amount in ["$25.5", "$0.125", "$1,234.567", "$25", "$25.50", "$1,000"]:

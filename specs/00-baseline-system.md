@@ -5,7 +5,7 @@
 | **ID** | `SPEC-000` |
 | **Type** | Baseline Architecture |
 | **Status** | `Active` |
-| **Last Updated** | `2026-12-11` |
+| **Last Updated** | `2026-12-12` |
 
 ## 1. System Invariants
 
@@ -23,17 +23,22 @@ Typed CLI questions use the same language, privacy, routing, grounding, and extr
 1. **Pre-translation Safety (`AC-PIPE-01`)**: Run `is_private_request(message)` on the raw input so translation cannot strip refusal triggers.
 2. **Language & Translation (`AC-PIPE-02`)**: Call `to_english(message)`, record `result["language"]`, and re-check `is_private_request(english_text)`.
 3. **Privacy Redaction (`AC-PIPE-03`).** If translation changes the text, inspect the original question and English translation together at the privacy stage. Store only identifiers found in the original question in staff `private_data`, including names or numbers omitted by translation. Mask a detected Chinese name even when it directly touches neighboring characters, as in `我叫王美` → `我叫[NAME]`. These original values allow the reading pane to mask the source-language message. Pass only redacted English to downstream routing and policy tools. Preserve refusal priority if `private_request` is true. Check an English question and a multilingual fixture whose translation drops both the sender’s name and student number.
+   - Mask a first name signed alone after a closing in the original and translated text. A closing alone or a UW term must not become a name.
 4. **Request & Office Routing (`AC-PIPE-04`)**:
    - Call `request_decision(question)`: `"refused"` returns `refuse(result)`.
    - Call `classify(question)`: sets `result["office"]`. For `decision == "human"`, preserve the named staff referral and the human decision. Select relevant official policies for the staff handoff from the redacted question. An approval or waiver request alone receives no policy ruling. A mixed request may include complete, verified public instructions and the published schedule alongside the referral. Never calculate a personal charge or grant approval.
+   - When a student asks for a published amount and a personal waiver together, state the verified amount and refer the waiver to staff. A request for private records still takes priority over both.
+   - A Winter 2027 late drop fee question combined with a waiver and an F-1 reduced load request requires the Registrar and ISS policies, the $20 fee, prior ISS authorization and staff review. Financial hardship alone does not add a financial aid inquiry. Never grant either request.
 5. **Policy Lookup, Fact Check & Details (`AC-PIPE-05`)**:
    - `available_policies(office, question)` retrieves candidates using the redacted Question. An unknown Office yields `[]`. With up to ten entries, all are returned with the primary Office first. Larger catalogs return ten BM25-ranked candidates, including relevant cross-office entries (`AC-M1-04`).
    - `draft_policy_answer(question, policies)` selects policies via exact evidence quotes and checks coverage (`needs_human`).
+   - Check every part of a compound question. A request for a published fee, payment step and applicable quarter should receive the same decision whether phrased as one question or three. Keep the referral if even one part, such as refund eligibility, lacks evidence.
    - When `selected` and `draft["answer"]` are non-empty, `check_answer(draft["answer"], policy_text, question=question)` verifies each claim; non-supported claims go to `result["left_out"]` and are excluded from `reply`.
    - A prior human decision, incomplete coverage, omitted claims or a lack of supported evidence requires a staff referral. Refused requests skip policy selection.
    - When checking an exact rate quotation, two non-overlapping date ranges in the same schedule do not conflict. Preserve all other conditions and exceptions.
    - Interactive multi-policy replies include every complete verified passage once. If chat cannot supply a valid order, refer the request to staff. Never substitute model-generated policy wording.
    - For each selected policy, `extract(policy["text"])` populates staff-only `result["details"]` (`deadlines`, `fees`, `required_documents`). Details extraction failure appends a manual-check note to `staff_note` without discarding a valid reply.
+   - Exclude submission portals and documents only ordered, viewed or priced from required documents. Retain an explicitly required form submitted through a portal and a transcript that the student must supply.
 6. **Failure Fallback (`AC-PIPE-06`)**: On `(ValueError, ConnectionError, ollama.ResponseError, TransportError)`: return `refuse(result)` if `private_request`, otherwise return `"human"` with stage failure recorded in `staff_note`.
 7. **Batch Persistence (`AC-PIPE-07`)**: `run(message)` prints `result["reply"]`. Only when `message` is an Email dict does `run()` append `{**email, **result}` to `data/history.json`, preserving all original email fields untouched.
 

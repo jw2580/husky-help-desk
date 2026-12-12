@@ -1,13 +1,13 @@
 # Husky Help Desk
 
-An automated student-support assistant that routes UW student inquiries, protects sensitive data, and drafts policy-grounded responses with human escalation when needed.
+Husky Help Desk helps staff route student emails to the right UW office, draft replies from policy text, and identify questions that need staff review.
 
 ## Language
 
 ### Core Triage
 
 **Email**:
-An incoming student message payload carrying sender address, timestamp, subject, and body.
+A student message with a sender address, timestamp, subject, and body.
 _Avoid_: Ticket, inquiry, raw message
 
 **Question**:
@@ -58,7 +58,7 @@ _Avoid_: Log, comment, audit note
 A staff record pairing the original **Email** with its **Decision**, **Reply**, **Private Data**, **Policies**, **Left Out**, and **Staff Note**.
 _Avoid_: Audit log, transcript
 
-### Copilot & Policy Flywheel
+### Copilot and policy analysis
 
 **Copilot**:
 The staff-facing side-panel assistant opened beside an active **Email** for triage, draft insertion, **Pre-Send Check**, and **Policy**-grounded follow-up questions.
@@ -72,7 +72,7 @@ _Avoid_: Handoff note, summary card
 A short English account of what the student wrote, prepared for staff. **Request highlights** mark passages in the original email body where the student asks a question or requests an action.
 
 **Pre-Send Check**:
-A **Policy** verification pass run on a staff-edited **Reply** draft before sending, flagging unsupported **Claims**, mismatched dates, or unauthorized promises.
+The optional **Verify Draft** action. It checks a draft against the selected **Policies** and flags unsupported **Claims**, incorrect dates, or promises the policies do not authorize.
 _Avoid_: Spellcheck, lint, grammar check
 
 **Dual-Language Reply**:

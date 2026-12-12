@@ -1,4 +1,4 @@
-# [SPEC-004] M3 — Web Console & Policy Flywheel
+# [SPEC-004] M3 — Web Console and Policy Analysis
 
 | Field | Value |
 |---|---|
@@ -12,7 +12,7 @@
 - **Goal.** Give front-line staff a wide-screen inbox for batch triage, reviewed replies and sender history, plus a catalog for reading and maintaining policies. Office leads can use the insights and replay APIs to examine recurring questions and evaluate a proposed policy.
 - **In Scope**:
   1. **Backend pure domain module (`llm/insights.py`)**:
-     - `compute_policy_gaps(records)` returns KPI metrics and **Policy Gap** clusters grouped by effective office and topic across escalations and records with `left_out` claims.
+     - `compute_policy_gaps(records)` returns counts and **Policy Gap** clusters grouped by effective office and topic across escalations and records with `left_out` claims.
      - `run_shadow_replay(records, base_policies, proposed_policy, pipeline_fn, *, max_emails=20)` — strictly side-effect-free in-memory replay evaluating historical emails against `base_policies` overlaid with `proposed_policy`, returning `Before → After` diffs, `net_lift`, `newly_answered_ids`, and `regression_ids`.
   2. **Backend FastAPI endpoints (`api/app.py` + `api/schemas.py`)**:
      - `GET /api/insights/gaps` → KPI metrics + ordered **Policy Gap** clusters.

@@ -1,11 +1,11 @@
 # Coding Standards
 
-Conventions for code and reviews in this repository (used alongside the Fowler smell baseline during code review).
+Use these conventions when writing or reviewing code for Husky Help Desk.
 
 ## Module & Seam Design
 
-- **Isolate I/O at the outer seam**: Domain and LLM modules (`llm/*.py`), `main.analyze_question()`, and `main.handle_question()` are free of disk writes. Persistence lives strictly at `main.run()` (`data/history.json`) and `api/repository.py` (SQLAlchemy storage seam).
-- **Keep modules deep & respect privacy**: Expose small, clear public entry points (`to_english`, `redact`, `classify`, `request_decision`, `draft_policy_answer`, `check_answer`, `extract`, `is_private_request`, `retrieve_policies`, `tokenize`, `generate_json`, and `llm.copilot.*`). Never import private `_`-prefixed helpers across modules.
+- **Keep file and database writes at the application boundary.** Domain and LLM modules (`llm/*.py`), `main.analyze_question()`, and `main.handle_question()` are free of disk writes. Persistence lives strictly at `main.run()` (`data/history.json`) and `api/repository.py` (SQLAlchemy storage seam).
+- **Keep public interfaces small.** Use the module entry points (`to_english`, `redact`, `classify`, `request_decision`, `draft_policy_answer`, `check_answer`, `extract`, `is_private_request`, `retrieve_policies`, `tokenize`, `generate_json`, and `llm.copilot.*`). Never import private `_`-prefixed helpers across modules.
 - **Protected files**: Never edit `score.py` or `llm/utils.py`.
 
 ## LLM Calls & Error Handling
@@ -17,7 +17,7 @@ Conventions for code and reviews in this repository (used alongside the Fowler s
 
 ## Testing Standards
 
-- **Test at agreed seams**: Unit tests in `tests/test_*.py` verify module entry points, `main.handle_question` / `main.run`, and FastAPI `TestClient` routes without coupling to prompt wording or internal helpers unless validating deterministic parsing rules.
+- **Test through public interfaces.** Unit tests in `tests/test_*.py` verify module entry points, `main.handle_question` / `main.run`, and FastAPI `TestClient` routes without coupling to prompt wording or internal helpers unless validating deterministic parsing rules.
 - **Offline determinism.** Patch `ollama.generate` for internal tasks, `ollama.chat` for interactive replies, or `httpx.post` for the OpenAI-compatible adapter. Verify the chat messages and the returned evidence at the Copilot seam. Workflow and API tests may patch module entry points.
 - **Filesystem & CWD safety**: Any test exercising `run()`, `utils.save_data`, or SQLite must use `tempfile.TemporaryDirectory`; never mutate real files under `data/`, and resolve repo paths from `__file__` rather than `cwd`.
 - **Independent truth**: Expected test assertions must trace to `specs/` or `data/policies.json` literals, never recomputed using production logic.

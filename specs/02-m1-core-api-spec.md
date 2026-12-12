@@ -9,11 +9,11 @@
 
 ## 1. Goal & Scope
 
-- **Problem**: The existing `llm/` pipeline works only as a blocking CLI script locked directly to `ollama.generate("llama3.2")`, loads all 10 policies inline into prompts, saves output only to flat `data/history.json`, and exposes no HTTP API for the upcoming Outlook Side Panel (**M2**) or Web Console (**M3**).
+- **Background.** Before this milestone, staff could run the assistant only from the command line. It loaded all ten policies into the model prompt and saved batch results in `data/history.json`. The HTTP API lets the Outlook side panel and web console use the same analysis code.
 - **In Scope**:
-  1. **`llm/provider.py` (`LLMProvider` seam)**: Unified structured-JSON generation interface with `OllamaProvider` (default, delegates to `ollama.generate`) and `OpenAICompatibleProvider` (OpenAI / Codex-family / compatible endpoints), enforcing local-only pre-redaction routing in hybrid mode.
-  2. **`llm/retriever.py` (`PolicyRetriever` seam)**: Lightweight, dependency-free local hybrid retriever (BM25/TF keyword scoring + office boost) so policy lookup scales beyond 10 policies without a vector database.
-  3. **`llm/copilot.py` (Staff Copilot domain module)**: Pure functions for **Pre-Send Check** (`verify_staff_draft`), policy-grounded follow-up Q&A (`answer_followup`), **Escalation Brief** construction (`build_escalation_brief`), and optional **Dual-Language Reply** summary (`summarize_native_language`).
+  1. **Model providers (`llm/provider.py`).** Internal tasks use a common JSON interface with Ollama by default or an optional OpenAI-compatible endpoint. Hybrid mode keeps translation and redaction on local Ollama.
+  2. **Policy retrieval (`llm/retriever.py`).** Rank policies by their relevance to the student’s question and give extra weight to the responsible office.
+  3. **Staff tools (`llm/copilot.py`).** Check edited drafts (`verify_staff_draft`), answer follow-up questions (`answer_followup`), prepare staff handoffs (`build_escalation_brief`), and summarize a reply in the student’s language (`summarize_native_language`).
   4. **`api/` (FastAPI + SQLAlchemy backend)**: Persistent storage behind a `Repository` seam (SQLite default, PostgreSQL via `DATABASE_URL`), email fingerprint caching (avoids slow duplicate inference), batch pre-triage endpoint, staff review/override tracking, **Sender Timeline** query, policy CRUD seeded from `data/policies.json`, and `history.json` export.
 - **Non-Goals**:
   - Chrome extension / Outlook DOM scraping (**M2**) and React Web UI (**M3**).
@@ -52,7 +52,7 @@ def generate_json(
   - `OLLAMA_MODEL`: `"llama3.2"` (default)
   - `OPENAI_BASE_URL`: `"https://api.openai.com/v1"` (default)
   - `OPENAI_API_KEY`: required only when an active provider is `"openai"`
-  - `OPENAI_MODEL`: e.g. `"gpt-4o-mini"` / Codex-family model name
+  - `OPENAI_MODEL` selects the model at the configured OpenAI-compatible endpoint.
 - **Compatibility**: `OllamaProvider` calls `ollama.generate(...)` directly and normalizes both `response.response` and `response["response"]` to `str`, preserving all existing `patch("ollama.generate", ...)` unit tests.
 - **Failure modes.** A missing API key raises `ValueError` before any HTTP call. An upstream HTTP error status raises `ConnectionError`. A transport failure propagates as `httpx.TransportError`. Language and Details retry invalid model content up to three total attempts and propagate provider failures immediately. Analyze applies the stage fallback in `AC-PIPE-05/06`.
 

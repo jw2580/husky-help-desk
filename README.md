@@ -2,7 +2,9 @@
 
 Husky Help Desk helps UW office staff answer student email from official policy text. A question about transcript cost and pickup, for example, gets a draft with the registrar’s policy and its source. A request for an individual fee waiver goes to staff. A request for another student’s records gets a refusal.
 
-![Husky Mail showing a transcript inquiry, its highlighted requests, and the assistant’s formatted reply](docs/demo/mail.png)
+## Demo video (2:33)
+
+https://github.com/user-attachments/assets/2b4ebdaa-e6d6-490b-a491-75bbdfd90a53
 
 ## Try the staff console
 

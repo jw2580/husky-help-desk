@@ -3,9 +3,13 @@ import type { EmailIntake } from "../../types/domain";
 
 export function EmailSummary({ intake }: { intake?: EmailIntake | null }) {
   return (
-    <section aria-label="Email summary" className="rounded-lg border-l-2 border-[var(--uw-purple)] bg-[var(--accent-soft)] px-3 py-2">
-      <h3 className="m-0 text-[12px] font-semibold text-[var(--uw-purple)]">Email summary</h3>
-      <p className="m-0 mt-1 text-[13px] leading-relaxed text-[var(--ink-primary)]">
+    <section
+      aria-label="Email summary"
+      className="rounded-lg border px-3 py-2 shadow-[0_1px_2px_rgba(20,31,47,0.04)]"
+      style={{ borderColor: "var(--divider)", background: "var(--bg-surface)" }}
+    >
+      <h3 className="m-0 text-[12px] font-semibold text-[var(--ink-primary)]">Email summary</h3>
+      <p className="m-0 mt-1 text-[12.5px] leading-relaxed text-[var(--ink-secondary)]">
         {intake?.summary?.trim() || "Summary unavailable for this message."}
       </p>
     </section>

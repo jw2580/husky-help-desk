@@ -26,10 +26,11 @@ export class ChromeBridgeAdapter implements MailPageAdapter {
     return resp?.email ?? null;
   }
 
-  async insertReplyDraft(text: string): Promise<InsertResult> {
+  async insertReplyDraft(text: string, emailKey: string): Promise<InsertResult> {
     const resp = await sendToActiveTab<InsertResult>({
       type: "HHD_INSERT_DRAFT",
       text,
+      emailKey,
     });
     if (!resp) {
       return {

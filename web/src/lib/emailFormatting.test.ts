@@ -37,4 +37,22 @@ describe("standard email formatting", () => {
     expect(changed.status).toBe("needs_review");
     expect(changed.checks.some(c => c.claim.includes("approves your waiver"))).toBe(true);
   });
+
+  it("accepts exact template sentences but still flags changed templates and adjacent promises", async () => {
+    const client = new DemoFixtureClient();
+    const exact = await client.verifyDraft({ draft_text:
+      "Thank you for reaching out. A staff member at the UW-IT will help you with your request." });
+    expect(exact.status).toBe("supported");
+    expect(exact.checks.every(c => c.matched_policies.length === 0)).toBe(true);
+    for (const draft_text of [
+      "Thank you for reaching out, your fee is waived.",
+      "A staff member at the UW-IT will approve your fee waiver.",
+      "A staff member at the made-up office will help you with your request.",
+      "Thank you for reaching out. Your fee is waived.",
+    ]) {
+      const result = await client.verifyDraft({ draft_text });
+      expect(result.status, draft_text).toBe("needs_review");
+      expect(result.checks.at(-1)?.status).toBe("unsupported");
+    }
+  });
 });

@@ -71,8 +71,8 @@ export function TriageHeader({ record }: { record: AnalyzeEmailResponse }) {
   return (
     <section
       aria-label="Triage summary"
-      className="border-b px-3 py-2"
-      style={{ borderColor: "var(--divider)", background: "var(--bg-subtle)" }}
+      className="border-b pb-3"
+      style={{ borderColor: "var(--divider)" }}
     >
       <TriageLine record={record} />
       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: "var(--ink-muted)" }}>
@@ -98,7 +98,7 @@ export function TriageHeader({ record }: { record: AnalyzeEmailResponse }) {
         )}
       </div>
 
-      <div className="hhd-scroll mt-2 max-h-[30vh] overflow-y-auto">
+      <div className="mt-2">
         <EmailSummary intake={record.intake} />
         {!showRedacted && <StudentRequests body={record.body} quotes={record.intake?.request_highlights} excerptsOnly />}
         {showRedacted && (

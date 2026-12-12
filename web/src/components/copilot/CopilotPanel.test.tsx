@@ -111,6 +111,49 @@ function makeClient(overrides: Partial<CopilotApiClient> = {}): CopilotApiClient
 }
 
 describe("CopilotPanel (AC-M2-05..12)", () => {
+  it("shows who the editable reply is for and allows insertion without verification", async () => {
+    const user = userEvent.setup();
+    const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
+    const client = makeClient();
+    render(<CopilotPanel hasReadingPane compactHeader mailAdapter={adapter}
+      apiClient={client} debounceMs={10} theme="light" onToggleTheme={vi.fn()} />);
+    const draft = await screen.findByRole("textbox", { name: "Reply draft" });
+    expect(screen.getByRole("group", { name: "Reply recipient" })).toHaveTextContent("To: maya.chen@example.com");
+    expect(screen.queryByRole("group", { name: "Draft view mode" })).toBeNull();
+    expect(screen.getByRole("status", { name: "Draft verification status" })).toHaveTextContent("Not verified");
+    await user.clear(draft);
+    await user.paste("My manually edited reply.");
+    await user.click(screen.getByRole("button", { name: "Insert into Outlook" }));
+    expect(await adapter.readComposeDraft()).toBe("My manually edited reply.");
+    expect(await screen.findByText(/Inserted into Reply composer/)).toBeInTheDocument();
+    expect(client.verifyDraft).not.toHaveBeenCalled();
+    expect(screen.getByRole("status", { name: "Draft verification status" })).toHaveTextContent("Not verified");
+  });
+
+  it("reports a clipboard fallback without claiming the bilingual reply was inserted", async ({ onTestFinished }) => {
+    // Motion restores the scroll position after expanding the summary. jsdom has no scrollTo.
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    onTestFinished(() => scroll.mockRestore());
+    const user = userEvent.setup();
+    const adapter = new MockInboxAdapter(CROSS_OFFICE_EMAIL);
+    adapter.setComposerState({ open: false });
+    const record = {
+      ...HUMAN_RECORD, language: "Chinese",
+      native_summary: { language: "Chinese", summary: "退课费为20美元。", disclaimer: "English text is binding." },
+    };
+    render(<CopilotPanel mailAdapter={adapter}
+      apiClient={makeClient({ analyzeEmail: vi.fn().mockResolvedValue(record) })}
+      debounceMs={10} theme="light" onToggleTheme={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: "EN + Chinese" }));
+    const insert = screen.getByRole("button", { name: "Insert into Outlook" });
+    await user.click(insert);
+    expect(await screen.findByText(/copied draft to clipboard/i)).toBeInTheDocument();
+    expect(insert).not.toHaveTextContent("Inserted");
+    expect(await navigator.clipboard.readText()).toBe(
+      `Hi,\n\n${HUMAN_RECORD.reply}\n\n---\nChinese Summary (English text is binding.):\n退课费为20美元。\n\nBest wishes,\nHusky Help Desk`,
+    );
+  });
+
   it("shows the incoming summary and exact request excerpts in the side panel, hiding excerpts in redacted mode", async () => {
     const user = userEvent.setup();
     const ask = "Can I drop below full-time as F-1?";
@@ -255,10 +298,21 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
     );
 
     await screen.findByText("Needs Staff");
+    expect(screen.queryByRole("button", { name: "Review results" })).toBeNull();
+    const initialDraft = screen.getByRole("textbox", { name: "Reply draft" });
+    await user.clear(initialDraft);
+    await user.paste("In the Late Course Drop Period, a $20 fee is charged. We waive this fee automatically.");
     await user.click(screen.getByRole("button", { name: /Verify Draft/i }));
 
     // Single-canvas Proof view renders flagged sentence and policy link without duplicating the textarea.
     expect(await screen.findByText("We waive this fee automatically.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copy draft" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Review results" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "We waive this fee automatically." }));
+    await user.click(screen.getByRole("button", { name: "Keep" }));
+    expect(screen.getByText("1 sentence needs review")).toBeVisible();
+    expect(screen.queryByText("All sentences supported")).toBeNull();
+    expect(screen.getByRole("status", { name: "Draft verification status" })).toHaveTextContent("Needs review");
     expect(screen.getByRole("link", { name: /Winter 2027 course drops/i })).toHaveAttribute(
       "href",
       "https://uw.edu/drops",
@@ -269,6 +323,10 @@ describe("CopilotPanel (AC-M2-05..12)", () => {
     const textarea = screen.getByLabelText(/Reply draft/i);
     await user.type(textarea, " Extra unverified line.");
     expect(screen.getByText(/Edited since check/i)).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Draft verification status" })).toHaveTextContent("Verification out of date");
+    await user.click(screen.getByRole("button", { name: "Review results" }));
+    expect(screen.getByText("Previous check · no longer current")).toBeVisible();
+    expect(screen.queryByText("All sentences supported")).toBeNull();
   });
 
   it("submits policy-grounded follow-up and staff review override (AC-M2-09, AC-M2-10)", async () => {

@@ -13,18 +13,20 @@ npm --prefix web ci
 npm --prefix web run dev
 ```
 
-Open the Demo URL below. The inbox contains synthetic emails and prepared analyses. You can try this walkthrough without an API server, Ollama, or an Outlook account. [Open Demo mode](http://localhost:5173/?demo=1)
+[Open Demo mode](http://localhost:5173/?demo=1). The inbox uses synthetic emails and prepared analyses. You can follow this walkthrough without an API server, Ollama or an Outlook account.
 
-1. In **Mail**, open **Official transcript fee and pickup**. The summary sits above the original email, where the student's questions about cost and pickup are highlighted. If the assistant is hidden, choose **Draft with AI** beside the mailbox search to open **AI Assistant → Draft**. The button disappears while the assistant is visible. On narrow screens, switch between **Email** and **AI Assistant**. In **Draft**, expand **Official policy sources** to see the evidence. **Context → Hidden personal details → View redacted email** shows what the assistant used for policy lookup.
-2. Use **Ask Policy** for a follow-up. Back in **Draft**, change the fee to an unsupported amount, select **Verify Draft**, then correct the flagged sentence. **Insert into Outlook** opens the draft in the reply composer. You can leave to check a policy and return to the same message to resume editing in the same tab. **Send (demo)** records a simulated reply.
-3. Choose **Needs action** to see emails that require staff judgment. Open a message to see the responsible office and any handoff. **Context** shows the sender timeline and prior reviews. Use the flag beside **Verify Draft** to record a review or override the routing. The **← Inbox** button returns to the list.
-4. In **Policies**, search by title or filter by office, then open a policy to read its wording. Below it, supported official pages open inline. Financial Aid’s key dates page has a dated snapshot. **Open website** takes you to the original. Staff can also create and edit catalog entries.
+1. Open **Mail → Official transcript fee and pickup**. Compare the summary with the two highlighted questions in the original email. If the assistant is hidden, choose **Draft with AI** beside the search box. On narrow screens, switch between **Email** and **AI Assistant**.
+2. In **Draft**, expand **Official policy sources** and open the transcript policy. Use **Ask Policy** for a follow-up. To see the text used for policy lookup, open **Context → Hidden personal details → View redacted email**.
+3. Return to **Draft** and check **To**. Change `$13` to `$99` and choose **Verify Draft**. In **Review results**, click the flagged sentence and choose **Keep**. The warning stays visible. Choose **Edit**, restore `$13` and verify again to see **Verified**. Each edit invalidates the previous check.
+4. Choose **Send** to mark the email as replied. The console shows **Reply sent** and returns to Inbox. **Send is simulated in both Demo and Live.** It records a local timestamp and clears the draft without delivering email. Verification is optional. For real delivery, [use Outlook Web](#use-the-chrome-side-panel-with-outlook-web).
+5. Open **Needs action** to inspect a staff handoff or **Security refused** to see a refusal. **Context** shows the sender timeline and prior reviews. Choose **Review** beside **Reply draft** or **Standard refusal** to record a review or override the routing.
+6. In **Policies**, search by title or filter by office. Open a policy to read it alongside its source. Supported pages appear inline and Financial Aid’s key dates page has a dated snapshot. **Open website** takes you to the original.
 
-Choose **Reply manually** beside the sender information to write your own reply. Manual replies and edited AI drafts are kept separately for each email during the current session.
+**Reply manually** beside the sender focuses the same editor. You can visit another email or check a policy and return to your unfinished reply during the same mailbox session.
 
-Mail is ordered by receipt time. In Demo, a blue dot marks an unread email. Opening it clears the dot and keeps its place in the list. Right-click a message or open its **…** menu to mark it unread again. Use **Filters → Unreplied** to find messages still awaiting a reply, including ones you’ve already read.
+Mail is ordered by receipt time. In Demo, a blue dot marks an unread email. Opening it clears the dot and keeps its place in the list. Right-click a message or open its **…** menu to mark it unread again. In Demo, use **Filters → Unreplied** to find messages still awaiting a reply, including ones you’ve already read.
 
-The sidebar **Demo** / **Live** control switches modes directly. Its gray or green dot indicates the selected mode, not API availability. Use `⌘K` or `Ctrl+K` to open the command palette for navigation and common actions.
+The sidebar **Demo** / **Live** control switches modes directly. Its gray or green dot shows the selected mode. Use the API health link below to check connectivity. Use `⌘K` or `Ctrl+K` to open the command palette for navigation and common actions.
 
 The **…** menu beside the mailbox search opens actions for the whole inbox. Choose **Simulate incoming email** or **Import JSON batch** to add mail. The included ten-email file contains supported questions, requests needing staff judgment, and a private-data request. [Sample batch](data/testing.json)
 
@@ -57,7 +59,15 @@ CORS_ORIGINS='http://localhost:5173,http://127.0.0.1:5173,chrome-extension://YOU
   python -m uvicorn api.app:create_app --factory --reload
 ```
 
-Open a message on `outlook.office.com` or `outlook.live.com`, click the extension, and choose **Live**. Open the intended reply composer and check where the draft was inserted before sending. The adapter depends on Outlook Web’s page structure. [Outlook adapter and verification cases](specs/03-m2-outlook-copilot-spec.md)
+The extension supports `outlook.cloud.microsoft`, `outlook.office.com`, `outlook.office365.com` and `outlook.live.com`. Reload any Outlook tabs that were open when you installed it.
+
+To test delivery, use mailboxes you control and a synthetic question such as “How much does an official transcript cost?”
+
+1. Open the test message in Outlook and click the extension. Check that the panel shows **Live**. If it shows **Demo**, click **Demo** once to switch.
+2. Edit the reply and optionally run **Verify Draft**. Choose **Insert into Outlook**. The extension can open **Reply** for you. If insertion fails, check the panel’s clipboard message before pasting manually.
+3. Check the reply and the actual recipient address in Outlook. The panel may show only a display name. Use Outlook’s own **Send** button, then check **Sent Items** and the recipient’s inbox to confirm delivery.
+
+Keep only the intended message and reply box open during the pilot. Outlook’s page structure can change, and targeting one of several open composers remains pending under [AC-M2-13](specs/03-m2-outlook-copilot-spec.md#4-acceptance-criteria).
 
 ### Use the command line
 

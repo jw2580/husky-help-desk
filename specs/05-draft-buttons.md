@@ -1,6 +1,6 @@
-# Single draft editor and verified demo send
+# Single draft editor and simulated send
 
 - AC-BUTTON-01: The web console edits replies only in the right assistant. Reply manually focuses that editor. Switching messages preserves unfinished drafts.
-- AC-BUTTON-02: The footer shows Verify Draft above Send. In Demo and Live, simulated Send is disabled until the current nonempty draft returns supported; needs_review, pending verification, errors, and subsequent edits disable it.
-- AC-BUTTON-03: Demo Send records the existing sandbox reply timestamp, clears saved drafts, returns to Inbox after a successful send, and does not show a send notification banner. It never sends email. Live uses a local simulated reply timestamp without a send API; the extension retains insert-only behavior.
+- AC-BUTTON-02: The footer shows Verify Draft above Send. Verification is optional in Demo and Live. Disable Send for an empty draft, a check in progress or an email already marked as replied.
+- AC-BUTTON-03: Send records a local reply timestamp, clears the saved draft, returns to Inbox and shows Reply sent. Only Demo can retain the timestamp across reloads. Live keeps it for the current mailbox session. The console never delivers mail. The extension inserts drafts for staff to send in Outlook. [Mailbox state](04-m3-web-console-spec.md#4-acceptance-criteria)
 - AC-BUTTON-04: Remove pull-from-composer and footer flag controls. Preserve staff review via a text Review action above the draft.

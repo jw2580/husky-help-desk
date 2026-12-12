@@ -26,8 +26,15 @@ Ask Policy answers are staff conversations, not emails, and keep their current f
   body paragraphs, policy facts, and conditions are preserved; blank text stays blank.
 - AC-FMT-03: Live and Demo drafts display the same template. Copy and Outlook insertion
   retain line breaks. With a native-language summary, the closing stays at the end.
-- AC-FMT-04: Pre-Send Check excludes only the exact standard greeting and closing at
-  the boundaries. Unsupported body claims and altered signature text are still checked.
+- AC-FMT-04: Pre-Send Check excludes the exact standard greeting and closing at
+  the boundaries. The exact generated courtesy sentence (`Thank you for reaching
+  out.`) and standard referral (`A staff member at the [known Office name] will
+  help you with your request.`) are accepted as template text without policy
+  citations, consistently in Live and Demo. These exemptions match whole sentences,
+  never prefixes. Altered referrals, appended promises, unsupported body claims and
+  altered signature text are still checked. Template exemptions never support an
+  accompanying policy claim. A draft consisting only of the outer greeting and
+  closing is invalid.
 - AC-FMT-05: Preserve saved staff-edited final replies and active edits verbatim. In
   the console, edit a generated draft, visit another email or the policy catalog
   and reopen the original email. Inserting its restored draft preserves the

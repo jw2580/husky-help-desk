@@ -331,6 +331,18 @@ describe("DemoFixtureClient", () => {
     expect(otherZh.native_summary?.summary).not.toContain("FAFSA");
   });
 
+  it("keeps sender history separate when only a display name is known (AC-M1-09)", async () => {
+    const demo = new DemoFixtureClient();
+    const first = { time: "2026-12-07 09:00", email_id: "Sam Lee", subject: "Fee", body: "How much?" };
+    await demo.analyzeEmail(first);
+    const second = { ...first, time: "2026-12-07 10:00", subject: "Another question" };
+    for (const email of [second, first]) {
+      const record = await demo.analyzeEmail(email);
+      expect(record.sender_history_count).toBe(0);
+      expect((await demo.getEmailDetail(record.id)).sender_timeline).toEqual([]);
+    }
+  });
+
   it("supports M3 console methods: lazy seed, detail audit log, policy CRUD, gaps, and pure shadow replay (AC-M3-04)", async () => {
     const demo = new DemoFixtureClient();
     const listed = await demo.listEmails();

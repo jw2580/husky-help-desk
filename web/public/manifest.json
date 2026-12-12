@@ -10,6 +10,8 @@
   "permissions": ["sidePanel", "activeTab", "storage"],
   "host_permissions": [
     "https://outlook.office.com/*",
+    "https://outlook.office365.com/*",
+    "https://outlook.cloud.microsoft/*",
     "https://outlook.live.com/*",
     "http://127.0.0.1:8000/*",
     "http://localhost:8000/*"
@@ -31,6 +33,8 @@
     {
       "matches": [
         "https://outlook.office.com/*",
+        "https://outlook.office365.com/*",
+        "https://outlook.cloud.microsoft/*",
         "https://outlook.live.com/*"
       ],
       "js": ["content-outlook.js"],

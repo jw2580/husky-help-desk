@@ -1,7 +1,7 @@
 import { OutlookWebAdapter } from "../adapters/mail/outlook";
 import type { ExtensionMessage } from "../adapters/mail/types";
 
-/** Chrome MV3 content script injected on Outlook Web (outlook.office.com / outlook.live.com). */
+/** Chrome MV3 content script injected on the Outlook Web hosts in the manifest. */
 const adapter = new OutlookWebAdapter(document, 250);
 
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
@@ -10,7 +10,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
     return true;
   }
   if (message?.type === "HHD_INSERT_DRAFT") {
-    void adapter.insertReplyDraft(message.text).then((result) => sendResponse(result));
+    void adapter.insertReplyDraft(message.text, message.emailKey ?? "").then((result) => sendResponse(result));
     return true;
   }
   if (message?.type === "HHD_READ_DRAFT") {

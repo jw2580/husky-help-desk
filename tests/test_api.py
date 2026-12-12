@@ -347,6 +347,17 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(timeline_ids, [e2["id"], e1["id"]])
         self.assertNotIn(other["id"], timeline_ids)
 
+    def test_display_name_alone_does_not_link_sender_history(self):
+        """AC-M1-09"""
+        first = {**BASE_EMAIL, "email_id": "Sam Lee"}
+        self.client.post("/api/emails/analyze", json=first)
+        second = {**first, "time": "2026-12-07 10:00", "subject": "Another question"}
+        for email in (second, first):
+            record = self.client.post("/api/emails/analyze", json=email).json()
+            self.assertEqual(record["sender_history_count"], 0)
+            detail = self.client.get(f"/api/emails/{record['id']}").json()
+            self.assertEqual(detail["sender_timeline"], [])
+
     def test_review_updates_status_and_records_immutable_audit_trail(self):
         """AC-M1-10"""
         created = self.client.post("/api/emails/analyze", json=BASE_EMAIL).json()

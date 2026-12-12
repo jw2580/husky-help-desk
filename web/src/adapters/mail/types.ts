@@ -8,7 +8,7 @@ export interface InsertResult {
 
 export interface MailPageAdapter {
   readActiveEmail(): Promise<ActiveEmail | null>;
-  insertReplyDraft(text: string): Promise<InsertResult>;
+  insertReplyDraft(text: string, emailKey: string): Promise<InsertResult>;
   readComposeDraft(): Promise<string | null>;
   subscribeToEmailChange(listener: (email: ActiveEmail | null) => void): () => void;
 }
@@ -16,5 +16,5 @@ export interface MailPageAdapter {
 export type ExtensionMessage =
   | { type: "HHD_GET_EMAIL" }
   | { type: "HHD_EMAIL_CHANGED"; email: ActiveEmail | null }
-  | { type: "HHD_INSERT_DRAFT"; text: string }
+  | { type: "HHD_INSERT_DRAFT"; text: string; emailKey: string }
   | { type: "HHD_READ_DRAFT" };

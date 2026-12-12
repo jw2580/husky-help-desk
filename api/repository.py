@@ -1,6 +1,7 @@
 """Storage adapter seam backed by SQLAlchemy (SQLite or PostgreSQL)."""
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 
 from sqlalchemy import JSON, delete, func, insert, literal, select
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session, selectinload, sessionmaker
 from api.models import EmailIntakeRow, EmailRecordRow, MetaRow, PolicyRow, ReviewActionRow
 
 _SEP = "\x1f"
+_SENDER_ADDRESS = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.IGNORECASE)
 
 
 def compute_email_key(email: dict) -> str:
@@ -269,6 +271,8 @@ class HelpDeskRepository:
             return _serialize_email(row)
 
     def count_sender_history(self, email_id: str, *, exclude_id: int) -> int:
+        if not _SENDER_ADDRESS.fullmatch(email_id):
+            return 0
         with self._sessions() as db:
             return int(
                 db.scalar(
@@ -336,7 +340,7 @@ class HelpDeskRepository:
                     EmailRecordRow.id != row.id,
                 )
                 .order_by(EmailRecordRow.created_at.desc(), EmailRecordRow.id.desc())
-            ).all()
+            ).all() if _SENDER_ADDRESS.fullmatch(row.email_id) else []
             detail = _serialize_email(row)
             detail["review_actions"] = [_serialize_review(action) for action in row.review_actions]
             detail["sender_timeline"] = [_serialize_email(item) for item in timeline_rows]

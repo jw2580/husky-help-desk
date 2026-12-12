@@ -17,7 +17,7 @@ from httpx import TransportError
 
 from llm.copilot import grounded_chat_answer, partition_checked_claims, verified_policies
 from llm.details import extract
-from llm.email_formatting import format_email_reply
+from llm.email_formatting import OFFICE_NAMES, format_email_reply, referral_for
 from llm.fact_check import check_answer
 from llm.history_summary import HistorySummaryUnavailable, read_batch_history_summary
 from llm.language import to_english
@@ -27,16 +27,6 @@ from llm.request_safety import REFUSAL_TEXT, is_private_request
 from llm.retriever import retrieve_policies
 from llm.sorter import classify
 from llm.utils import load_data, save_data
-
-
-OFFICE_NAMES = {
-    "registrar": "Office of the University Registrar",
-    "international_student": "International Student Services",
-    "financial_aid": "Office of Student Financial Aid",
-    "it": "UW-IT",
-    "housing": "Housing & Food Services",
-    "unknown": "appropriate UW office",
-}
 
 
 def available_policies(office, question=""):
@@ -59,10 +49,6 @@ def refuse(result):
     result["reply"] = REFUSAL_TEXT
     result["staff_note"] = "Refused a private-data request. Check for repeated requests from this sender."
     return result
-
-
-def referral_for(office):
-    return f"A staff member at the {OFFICE_NAMES[office]} will help you with your request."
 
 
 def fallback_result(result, stage, *, private_request=False):

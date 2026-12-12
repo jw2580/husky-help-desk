@@ -535,13 +535,18 @@ export function useCopilot(
       showToast("Draft is empty.", "warning");
       return empty;
     }
-    const result = await mailAdapter.insertReplyDraft(text);
+    if (!record || emailClientKey(record) !== activeKeyRef.current) {
+      const message = "Select the analyzed email before inserting.";
+      showToast(message, "warning");
+      return { ok: false, method: "failed", message };
+    }
+    const result = await mailAdapter.insertReplyDraft(text, activeKeyRef.current);
     if (result.ok) {
       showToast("Inserted into Reply composer. Review before sending.", "success");
       return result;
     }
     if (await copyToClipboard(text)) {
-      showToast("No Reply box open — copied draft to clipboard.", "neutral");
+      showToast("Not inserted. Copied draft to clipboard.", "neutral");
       return { ok: true, method: "clipboard" };
     }
     showToast(result.message ?? "Open a Reply box first to insert.", "warning");

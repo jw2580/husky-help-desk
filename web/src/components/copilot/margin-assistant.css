@@ -6,7 +6,7 @@
 
 .margin-assistant .margin-assistant-heading {
   height: 54px;
-  padding-inline: 20px;
+  padding-inline: 16px;
   color: var(--ink-secondary);
   border-bottom: 0;
 }
@@ -23,7 +23,7 @@
 }
 .margin-assistant-hide:hover { background: var(--bg-hover); color: var(--ink-primary); }
 
-.margin-assistant .margin-tabs-wrap { padding: 0 18px 13px; }
+.margin-assistant .margin-tabs-wrap { padding: 8px 16px 12px; }
 .margin-assistant [role="tablist"] {
   gap: 2px;
   padding: 3px;

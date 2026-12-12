@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError, type CopilotApiClient } from "../adapters/api/types";
 import { MockInboxAdapter } from "../adapters/mail/mock";
-import type { ActiveEmail, AnalyzeEmailResponse } from "../types/domain";
+import { emailClientKey, type ActiveEmail, type AnalyzeEmailResponse } from "../types/domain";
 import { useCopilot } from "./useCopilot";
 
 function makeEmail(subject: string, id = "student@example.com"): ActiveEmail {
@@ -114,7 +114,7 @@ describe("useCopilot controller (AC-M2-03, 04, 07, 08, 09, 10, 11)", () => {
     const expected = "Hi,\n\nReply for Fee.\n\nBest wishes,\nHusky Help Desk";
     expect(result.current.draftText).toBe(expected);
     await act(async () => { await result.current.insertDraft(); });
-    expect(insert).toHaveBeenCalledWith(expected);
+    expect(insert).toHaveBeenCalledWith(expected, emailClientKey(makeEmail("Fee")));
 
     insert.mockResolvedValue({ ok: false, method: "failed" });
     const writeText = vi.fn().mockResolvedValue(undefined);

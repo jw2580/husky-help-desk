@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowCounterClockwise,
@@ -38,6 +38,7 @@ interface DraftWorkspaceProps {
   preSendResult?: DraftVerifyResponse | null;
   preSendStale?: boolean;
   onReverify?: () => void;
+  headerAction?: ReactNode;
 }
 
 type FooterDrawer = null | "sources" | "removed" | "details";
@@ -65,6 +66,7 @@ export function DraftWorkspace({
   preSendResult = null,
   preSendStale = false,
   onReverify,
+  headerAction,
 }: DraftWorkspaceProps) {
   const [canvasMode, setCanvasMode] = useState<"edit" | "proof">("edit");
   const [openDrawer, setOpenDrawer] = useState<FooterDrawer>(null);
@@ -79,14 +81,21 @@ export function DraftWorkspace({
   const isIntelligenceActive = verifying || loadingNative;
 
   useEffect(() => {
-    if (preSendResult && !isRefused) {
+    if (preSendResult && !isRefused && !preSendStale) {
       setCanvasMode("proof");
       setActiveClaimIdx(null);
       setKeptClaims({});
     } else {
       setCanvasMode("edit");
     }
-  }, [preSendResult, isRefused]);
+  }, [preSendResult, isRefused, preSendStale]);
+
+  useEffect(() => {
+    if (preSendStale) {
+      setCanvasMode("edit");
+      setActiveClaimIdx(null);
+    }
+  }, [draftText, preSendStale]);
 
   useEffect(() => {
     setOpenDrawer(null);
@@ -111,7 +120,7 @@ export function DraftWorkspace({
   );
 
   const unsupportedCount = preSendResult
-    ? preSendResult.checks.filter((c, i) => c.status === "unsupported" && !keptClaims[i]).length
+    ? preSendResult.checks.filter((c) => c.status === "unsupported").length
     : 0;
 
   const uniqueMatchedPolicies = useMemo(() => {
@@ -177,8 +186,8 @@ export function DraftWorkspace({
             <span
               className="apple-icon-tile h-5.5 w-5.5 shrink-0"
               style={{
-                background: showProof ? "var(--answered-bg)" : "var(--accent-soft)",
-                color: showProof ? "var(--answered-ink)" : "var(--uw-purple)",
+                background: showProof && !preSendStale && preSendResult.status === "supported" ? "var(--answered-bg)" : "var(--accent-soft)",
+                color: showProof && !preSendStale && preSendResult.status === "supported" ? "var(--answered-ink)" : "var(--uw-purple)",
               }}
             >
               {showProof ? (
@@ -202,6 +211,7 @@ export function DraftWorkspace({
           </div>
 
           <div className="flex items-center gap-1.5">
+            {headerAction}
             {preSendResult && !isRefused && (
               <div
                 role="group"
@@ -232,7 +242,7 @@ export function DraftWorkspace({
                     boxShadow: canvasMode === "proof" ? "var(--shadow-segmented-pill)" : "none",
                   }}
                 >
-                  Proof
+                  Review results
                 </button>
               </div>
             )}
@@ -298,6 +308,12 @@ export function DraftWorkspace({
           </div>
         </div>
 
+        <div role="group" aria-label="Reply recipient"
+          className="flex items-baseline gap-2 pb-2 text-[12px]">
+          <span className="shrink-0" style={{ color: "var(--ink-muted)" }}>To: </span>
+          <span className="min-w-0 break-all" style={{ color: "var(--ink-primary)" }}>{record.email_id}</span>
+        </div>
+
         {/* Single Canvas: Proof / Read-Only Refusal / Plain Textarea */}
         {showProof ? (
           <section
@@ -310,20 +326,20 @@ export function DraftWorkspace({
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-[3px] font-semibold"
                 style={{
-                  background: unsupportedCount === 0 ? "var(--answered-bg)" : "var(--human-bg)",
-                  color: unsupportedCount === 0 ? "var(--answered-ink)" : "var(--human-ink)",
+                  background: !preSendStale && unsupportedCount === 0 ? "var(--answered-bg)" : "var(--human-bg)",
+                  color: !preSendStale && unsupportedCount === 0 ? "var(--answered-ink)" : "var(--human-ink)",
                 }}
               >
                 <span
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
-                    background: unsupportedCount === 0 ? "var(--answered-ink)" : "var(--human-ink)",
+                    background: !preSendStale && unsupportedCount === 0 ? "var(--answered-ink)" : "var(--human-ink)",
                   }}
                   aria-hidden="true"
                 />
-                {unsupportedCount === 0
+                {preSendStale ? "Previous check · no longer current" : unsupportedCount === 0
                   ? "All sentences supported"
-                  : `${unsupportedCount} sentence${unsupportedCount === 1 ? "" : "s"} need review`}
+                  : `${unsupportedCount} sentence${unsupportedCount === 1 ? " needs" : "s need"} review`}
               </span>
 
               {preSendStale && (
@@ -362,7 +378,7 @@ export function DraftWorkspace({
                 const isSupported = seg.check.status === "supported";
                 const isKept = Boolean(keptClaims[seg.checkIndex]);
                 const isActive = activeClaimIdx === seg.checkIndex;
-                const cls = isSupported
+                const cls = preSendStale || (isSupported && seg.check.matched_policies.length === 0) ? "" : isSupported
                   ? "hhd-proof-supported"
                   : isKept
                     ? "hhd-proof-kept"
@@ -380,13 +396,14 @@ export function DraftWorkspace({
                   <button
                     key={`c-${seg.checkIndex}`}
                     type="button"
+                    disabled={preSendStale}
                     data-active={isActive}
                     onClick={() => setActiveClaimIdx(isActive ? null : seg.checkIndex)}
                     className={`${cls} inline cursor-pointer border-0 bg-transparent p-0 text-left font-inherit`}
                     style={{ color: "inherit", font: "inherit" }}
                     title={
-                      isSupported
-                        ? "Supported by official UW policy"
+                      preSendStale ? "Previous check — verify the current draft" : isSupported
+                        ? seg.check.matched_policies.length > 0 ? "Supported by official UW policy" : "Standard reply text"
                         : isKept
                           ? "Kept by staff"
                           : "Unverified sentence — click to remove or keep"
@@ -406,7 +423,7 @@ export function DraftWorkspace({
               })}
             </p>
 
-            {activeClaimSeg && activeClaimSeg.kind === "claim" && (
+            {!preSendStale && activeClaimSeg && activeClaimSeg.kind === "claim" && (
               <div
                 role="region"
                 aria-label="Claim details"
@@ -417,7 +434,7 @@ export function DraftWorkspace({
                     <span style={{ color: "var(--ink-muted)" }}>
                       {activeClaimSeg.check.matched_policies.length > 0
                         ? "Source:"
-                        : "Standard greeting / closing."}
+                        : "Standard reply text; no policy claim."}
                     </span>
                     {activeClaimSeg.check.matched_policies.map((pol) => {
                       const href = safeExternalUrl(pol.url);

@@ -9,7 +9,7 @@ import ollama
 from httpx import TransportError
 
 if __package__:
-    from .email_formatting import email_body
+    from .email_formatting import email_body, is_standard_reply_sentence
     from .fact_check import check_answer
     from .privacy import redact
     from .provider import chat_json, generate_json, provider_status
@@ -18,7 +18,7 @@ if __package__:
     from .retriever import retrieve_policies, tokenize
     from .utils import read_json, split_sentences
 else:
-    from email_formatting import email_body
+    from email_formatting import email_body, is_standard_reply_sentence
     from fact_check import check_answer
     from privacy import redact
     from provider import chat_json, generate_json, provider_status
@@ -142,31 +142,32 @@ def verify_staff_draft(
     policies: list[dict],
     question: str | None = None,
 ) -> dict:
-    """Verify every sentence of a staff-edited reply against official policy text."""
+    """Verify reply claims against policy, recognizing exact generated template text."""
     if not isinstance(draft_text, str) or not draft_text.strip():
         raise ValueError("draft_text must be a non-empty string.")
     draft_text = email_body(draft_text)
     sentences = split_sentences(draft_text)
     if not sentences:
         raise ValueError("draft_text must contain at least one sentence.")
-    if not policies:
-        return {
-            "status": "needs_review",
-            "checks": [
-                {"claim": sentence, "status": "unsupported", "matched_policies": []}
-                for sentence in sentences
-            ],
-        }
+    claims = [sentence for sentence in sentences if not is_standard_reply_sentence(sentence)]
+    if not policies or not claims:
+        checks = [{"claim": sentence, "status": (
+            "supported" if is_standard_reply_sentence(sentence) else "unsupported"
+        ), "matched_policies": []} for sentence in sentences]
+        return {"status": "supported" if all(c["status"] == "supported" for c in checks) else "needs_review",
+                "checks": checks}
+    if len(claims) != len(sentences):
+        draft_text = " ".join(claims)
     if provider_status()["llm_provider"] == "openai":
         draft_text = redact(draft_text)["redacted_text"]
         if question:
             question = redact(question)["redacted_text"]
-        if len(split_sentences(draft_text)) != len(sentences):
+        if len(split_sentences(draft_text)) != len(claims):
             raise ValueError("Redaction changed the draft's sentence boundaries.")
     combined_policy_text = " ".join(p.get("text", "") for p in policies)
     checked = check_answer(draft_text, combined_policy_text, question=question)
     enriched = []
-    for original, item in zip(sentences, checked["checks"], strict=True):
+    for original, item in zip(claims, checked["checks"], strict=True):
         status = item["status"]
         matched = _match_policies_for_claim(item["claim"], policies) if status == "supported" else []
         enriched.append({
@@ -174,7 +175,13 @@ def verify_staff_draft(
             "status": status,
             "matched_policies": matched,
         })
-    return {"status": checked["status"], "checks": enriched}
+    checked_claims = iter(enriched)
+    checks = [
+        {"claim": sentence, "status": "supported", "matched_policies": []}
+        if is_standard_reply_sentence(sentence) else next(checked_claims)
+        for sentence in sentences
+    ]
+    return {"status": checked["status"], "checks": checks}
 
 
 def build_escalation_brief(

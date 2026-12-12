@@ -36,7 +36,7 @@ function resolveInitialApiMode(): "http" | "demo" {
 }
 
 function createMailSession(client: CopilotApiClient, revision: number) {
-  return { client, revision, manual: new Map<string, string>(), assistant: new Map<string, string>() };
+  return { client, revision, manual: new Map<string, string>(), assistant: new Map<string, string>(), repliedAt: new Map<string, string>() };
 }
 
 export function AppShell({ clientOverride, initialView }: AppShellProps = {}) {

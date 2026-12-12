@@ -7,6 +7,7 @@ import { ChromeBridgeAdapter } from "../adapters/mail/chromeBridge";
 import { CopilotPanel } from "../components/copilot/CopilotPanel";
 import { readLocalStorage, writeLocalStorage } from "../lib/utils";
 import "../styles/tokens.css";
+import "../styles/studio.css";
 
 function writeSetting(key: string, value: string): void {
   if (typeof chrome !== "undefined" && chrome.storage?.local) {

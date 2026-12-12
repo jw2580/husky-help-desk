@@ -50,7 +50,7 @@ export type QueueTab = "all" | "needs_action" | "refused" | "answered" | "cross_
 type NarrowPane = "queue" | "reading" | "assistant";
 
 interface OutlookInboxViewProps {
-  drafts: { manual: Map<string, string>; assistant: Map<string, string> };
+  drafts: { manual: Map<string, string>; assistant: Map<string, string>; repliedAt: Map<string, string> };
   apiClient: CopilotApiClient;
   theme: "light" | "dark";
   onToggleTheme: () => void;
@@ -200,7 +200,12 @@ export function OutlookInboxView({
 
   const [redactedView, setRedactedView] = useState(false);
   const pendingReply = useRef<number | null>(null);
-  const [sentNotice, setSentNotice] = useState(false);
+  const [sendNotification, setSendNotification] = useState<{ recipient: string; subject: string } | null>(null);
+  useEffect(() => {
+    if (!sendNotification) return;
+    const timeout = setTimeout(() => setSendNotification(null), 4000);
+    return () => clearTimeout(timeout);
+  }, [sendNotification]);
 
 
   const [savingApprove, setSavingApprove] = useState(false);
@@ -294,7 +299,10 @@ export function OutlookInboxView({
         const res = await apiClient.listEmails(queryParams, signal);
         if (signal?.aborted || generation !== listGeneration.current) return;
         setCounts(res.counts);
-        setItems([...res.items].sort(newestReceivedFirst));
+        setItems(res.items.map(row => {
+          const repliedAt = drafts.repliedAt.get(row.email_key);
+          return repliedAt ? { ...row, reply_recorded_at: repliedAt } : row;
+        }).sort(newestReceivedFirst));
         setSelectedId((current) => res.items.some((row) => row.id === current) ? current : null);
       } catch (err) {
         if (isAbortError(err) || generation !== listGeneration.current) return;
@@ -303,7 +311,7 @@ export function OutlookInboxView({
         if (!signal?.aborted && generation === listGeneration.current) setLoadingList(false);
       }
     },
-    [apiClient, queryParams],
+    [apiClient, queryParams, drafts.repliedAt],
   );
 
   useEffect(() => {
@@ -348,13 +356,13 @@ export function OutlookInboxView({
   const activeRecord: EmailRecord | null =
     detail && detail.id === selectedId ? detail : selectedListItem;
   const activeKey = activeRecord ? emailClientKey(activeRecord) : null;
+  const alreadyReplied = Boolean(selectedListItem?.reply_recorded_at || activeRecord?.reply_recorded_at);
 
   useLayoutEffect(() => {
     if (activeRecord && pendingReply.current === activeRecord.id) {
       pendingReply.current = null;
       focusReplyEditor();
     }
-    setSentNotice(false);
     setRedactedView(false);
     if (!activeRecord) {
       mailAdapter.setActiveEmail(null);
@@ -1117,20 +1125,23 @@ export function OutlookInboxView({
               hydratedRecord={hydratedRecord}
               editedDrafts={drafts.assistant}
               onRecordMutated={handleRecordMutated}
-              demoSent={sentNotice}
+              demoSent={alreadyReplied}
               onSendDemo={() => {
-                if (selectedId === null || sentNotice) return false;
+                if (selectedId === null || alreadyReplied) return false;
                 const updated = apiClient.recordSandboxReply
                   ? apiClient.recordSandboxReply(selectedId)
                   : activeRecord?.id === selectedId
                     ? { ...activeRecord, reply_recorded_at: new Date().toISOString() }
                     : undefined;
                 if (!updated) return false;
+                if (!apiClient.recordSandboxReply && updated.reply_recorded_at) {
+                  drafts.repliedAt.set(updated.email_key, updated.reply_recorded_at);
+                }
                 drafts.manual.delete(updated.fingerprint);
                 drafts.assistant.delete(updated.fingerprint);
                 setItems(rows => rows.map(row => row.id === updated.id ? updated : row));
                 setDetail(current => current?.id === updated.id ? { ...current, ...updated } : current);
-                setSentNotice(true);
+                setSendNotification({ recipient: updated.email_id, subject: updated.subject });
                 backToInbox();
                 return true;
               }}
@@ -1184,6 +1195,44 @@ export function OutlookInboxView({
         onClose={() => setNewMailOpen(false)}
         onCreate={handleSimulateEmail}
       />
+
+      {sendNotification && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Send notification"
+          className="fixed top-4 right-4 z-50 flex max-w-[340px] items-start gap-2.5 rounded-[12px] border px-3.5 py-2.5 shadow-[0_8px_24px_rgba(20,31,47,0.12)]"
+          style={{
+            background: "var(--bg-surface)",
+            borderColor: "var(--answered-border)",
+            color: "var(--ink-primary)",
+          }}
+        >
+          <CheckCircle
+            weight="fill"
+            className="mt-0.5 h-[18px] w-[18px] shrink-0"
+            style={{ color: "var(--answered-ink)" }}
+            aria-hidden="true"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="m-0 text-[13px] font-semibold leading-tight" style={{ color: "var(--ink-primary)" }}>
+              Reply sent
+            </p>
+            <p className="m-0 mt-0.5 truncate text-[12px]" style={{ color: "var(--ink-secondary)" }}>
+              To {sendNotification.recipient}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSendNotification(null)}
+            aria-label="Dismiss send notification"
+            className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-[var(--bg-hover)]"
+            style={{ color: "var(--ink-muted)" }}
+          >
+            <X weight="regular" className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

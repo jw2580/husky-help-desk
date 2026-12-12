@@ -16,7 +16,7 @@
      - `npm run dev` opens the staff web console at `http://localhost:5173`. Its simulated mailbox shares the Copilot with the extension. See the [console spec](04-m3-web-console-spec.md) for its inbox, message reader, draft session and Demo/Live modes.
      - `npm run build:ext` — Ready-to-load **Chrome Manifest V3 Side Panel extension** (`web/dist-ext/`).
   2. **`MailPageAdapter` seam (`src/adapters/mail/`)** isolating DOM access behind two concrete adapters:
-     - `OutlookWebAdapter` (`outlook.office.com` / `outlook.live.com` read + draft insertion + MutationObserver email switching).
+     - `OutlookWebAdapter` (message reading, safe draft insertion and email switching on the four Outlook Web hosts listed below).
      - `MockInboxAdapter` (deterministic in-memory adapter for local preview, Vitest tests, and offline demos).
   3. **`CopilotApiClient` seam (`src/adapters/api/`)** with two concrete adapters:
      - `HttpCopilotClient` connecting to M1 FastAPI (`http://127.0.0.1:8000` by default, configurable in extension/panel settings).
@@ -28,7 +28,7 @@
      - **Side panel tabs** (`Draft` and `Ask Policy`)
        - `Draft` includes the editable **Reply**, official policy sources, policy dates and fees, the **Dual-Language Reply** toggle for eligible emails, and sentence-level **Pre-Send Check** results in the **Proof** view.
        - `Ask Policy`: Context-bound follow-up Q&A thread (scoped per active email, with 2–3 intuitive suggestion chips) routed through `POST /api/emails/{id}/followup`.
-     - **Sticky Bottom Action Bar**: Primary **`Insert into Outlook`** (copies into compose box — **never auto-sends**; falls back cleanly to clipboard copy if no reply box is open), secondary **`Verify Draft`** (**Pre-Send Check**), and lightweight **`Flag / Override`** popover (`PATCH /api/emails/{id}/review`).
+     - **Sticky Bottom Action Bar** offers **Verify Draft** and **Insert into Outlook**. Staff use **Review** above the draft to flag or override routing (`PATCH /api/emails/{id}/review`).
 - **Non-Goals**:
   - Wide-screen inbox, batch import, full **Sender Timeline**, and the **Policy Gap** and **Shadow Replay** API endpoints belong to M3.
   - The native Office.js Outlook add-in and Microsoft Graph authentication belong to a future enterprise integration. [ADR-0002](../docs/adr/0002-chrome-side-panel-pilot-over-outlook-addin.md)
@@ -104,7 +104,7 @@ export interface InsertResult {
 
 export interface MailPageAdapter {
   readActiveEmail(): Promise<ActiveEmail | null>;
-  insertReplyDraft(text: string): Promise<InsertResult>;
+  insertReplyDraft(text: string, emailKey: string): Promise<InsertResult>;
   readComposeDraft(): Promise<string | null>;
   subscribeToEmailChange(listener: (email: ActiveEmail | null) => void): () => void;
 }
@@ -113,11 +113,11 @@ export interface MailPageAdapter {
   - Extracts `{subject, email_id, time, body}` using defensive, ordered selector fallbacks matching Outlook Web (`[role="main"]` reading pane, heading, sender email attribute/text, body container); returns `null` when no email is selected.
   - Uses plain-text insertion (`textContent` / `InputEvent` / `Range` insertion into `[contenteditable="true"][role="textbox"]`) — **never writes unsanitized HTML via `innerHTML`**.
   - **Never triggers Outlook's Send button.**
-  - When no reply composer is open, returns `{ok: false, method: "failed", message: "Open a Reply box first or copy to clipboard."}` so the panel offers immediate 1-click clipboard copy fallback.
+  - If necessary, open **Reply** on the selected incoming message. Never resume a saved draft automatically. If a unique reply box cannot be opened safely, report failure to the panel.
 - **Chrome MV3 RPC Messages**:
   - `HHD_GET_EMAIL` → `{email: ActiveEmail | null}`
   - `HHD_EMAIL_CHANGED` → pushed by content script when debounced DOM fingerprint changes
-  - `HHD_INSERT_DRAFT` currently carries `{text: string}` and returns `InsertResult`. AC-M2-13 requires the receiving tab to verify which message the draft belongs to before writing.
+  - `HHD_INSERT_DRAFT` carries `{text: string, emailKey: string}` and returns `InsertResult`. The content script checks the analyzed message key before opening Reply and again before writing.
   - `HHD_READ_DRAFT` → `{text: string | null}`
 
 ### 3.3 `CopilotApiClient` Seam (`src/adapters/api/types.ts`)
@@ -147,7 +147,7 @@ export interface CopilotApiClient {
 - For an unedited English draft, toggling `EN + Native` reuses the active record’s native summary or requests it with `include_native_summary: true`. AC-M2-14 covers edits to the English draft.
 - Clicking **Insert into Outlook**:
   - Builds plain text from the current English draft. In bilingual mode the English-authority notice and native summary precede the standard closing. [Email formatting](05-email-formatting.md)
-  - Calls `mailAdapter.insertReplyDraft(text)`; if `method === "failed"`, copies via `navigator.clipboard.writeText` and shows honest toast feedback.
+  - Calls `mailAdapter.insertReplyDraft(text, emailKey)`. On failure the panel tries to copy the same text to the clipboard and reports the outcome.
   - **Refused state safety**: when `decision === "refused"`, displays refusal rationale clearly and requires explicit click before inserting refusal text (never silently overwrites composer).
 
 ### 3.5 Visual & Motion System (`src/styles/tokens.css`)
@@ -161,21 +161,22 @@ export interface CopilotApiClient {
 
 ### 3.6 Security & Permissions (`manifest.json`)
 - Manifest V3 with minimal permissions: `sidePanel`, `activeTab`, `storage`.
-- `host_permissions` scoped only to `https://outlook.office.com/*`, `https://outlook.live.com/*`, `http://127.0.0.1:8000/*`, `http://localhost:8000/*`.
+- `host_permissions` covers the four HTTPS Outlook hosts (`outlook.cloud.microsoft`, `outlook.office.com`, `outlook.office365.com`, `outlook.live.com`) and the local API on `http://127.0.0.1:8000` or `http://localhost:8000`. Only the Outlook hosts load the content script.
 - No remote code execution, no `eval`, no `innerHTML` with email or LLM content.
 
 ## 4. Acceptance Criteria
 
-- **AC-M2-01 (MailPageAdapter Read & Change Detection)**: Given an Outlook-structured DOM container with subject, sender email, timestamp, and body, `OutlookWebAdapter.readActiveEmail()` returns the exact `ActiveEmail`; when the DOM switches to another email, `subscribeToEmailChange` emits the new email once; when no reading pane exists, it returns `null`.
-- **AC-M2-02 (Safe Draft Insertion, Never Auto-Send)**: Calling `insertReplyDraft(text)` inserts plain text into the active `[contenteditable="true"][role="textbox"]` composer without executing injected HTML tags (`<script>`/`<img onerror>`), leaves any Send button untouched, and returns `{ok: false, method: "failed"}` when no composer is present.
+- **AC-M2-01 (MailPageAdapter Read & Change Detection).** Read the sender, time and body from the same latest incoming message, skipping draft cards and trailing staff replies. If Outlook exposes only a display name, show it without attributing sender history to it. Emit each changed message once. Return `null` when nothing is selected. A narrow full-pane reply may retain the previous message only when its quoted thread contains the original body.
+- **AC-M2-02 (Safe Draft Insertion, Never Auto-Send).** Insert plain text and line breaks above any quoted thread. Never execute HTML or click Send. If no composer is open, only use the selected message’s Reply control outside the email body. Fail without writing if the analyzed message changes, multiple editors are present, the composer belongs to an earlier message or quotes a different thread, a newly opened draft contains edits, or no reply box is available.
 - **AC-M2-03 (Debounced Auto-Analyze & Abort)**: Switching across 3 emails within 300ms fires only 1 `analyzeEmail` call (for the final email after 600ms). Switching emails while a request is in flight aborts the previous `AbortSignal` and ignores stale responses.
 - **AC-M2-04 (Pause & Manual Re-Analyze)**: Turning off Auto-Analyze puts a newly selected email into `waiting_manual` without calling `analyzeEmail` until the user clicks **Analyze**; clicking **Re-analyze** passes `force_refresh: true`. In the web console, the manual action lives in the selected email’s **Context** tab. The standalone Outlook panel retains a manual re-analysis control.
 - **AC-M2-05 (Selected email context).** In the standalone side panel, staff can inspect the selected email’s decision, responsible offices, privacy preview and sender history count. In the web console, the reading pane owns the incoming summary, original request highlights and privacy preview. The docked assistant focuses on the reply and its evidence.
 - **AC-M2-06 (Human review).** For a request needing both Registrar and International Student Services, show one compact human-review line naming both offices. Show each office once in that line. A human review has no separate escalation card or missing-information checklist. Verify that an answered email opens its draft and a refused email displays its refusal.
 - **AC-M2-07 (Pre-Send Check & Stale Invalidation)**: Clicking **Verify Draft** submits the current editable textarea text to `verifyDraft` and displays `supported` claims with clickable policy source links and `unsupported` claims highlighted as warnings. Editing the draft afterward marks the prior verification result stale until re-verified.
+- **AC-M2-17 (Reply editor and optional verification).** The reply editor shows **To** with the selected sender’s address or display name and opens in editable mode. **Review results** appears only after verification. A persistent status distinguishes **Not verified**, **Checking**, **Verified**, **Needs review**, and **Verification out of date**. Editing invalidates the previous result and returns to editing; old results remain explicitly stale. Keeping an unsupported sentence never changes its verification status or removes it from the warning count. Staff may insert a nonempty draft into Outlook without verification; only Outlook sends the actual email. Insertion and manual delivery never imply policy verification or approval.
 - **AC-M2-08 (Dual-Language Reply Toggle)**: For a non-English email (e.g., `Chinese`), toggling `EN + Native` calls `analyzeEmail` with `include_native_summary: true`, displays the native summary alongside the authoritative English text and binding disclaimer, and inserts both when clicking **Insert into Outlook**.
 - **AC-M2-09 (Scoped Policy-Grounded Follow-Up)**: In `Ask Policy`, submitting a question calls `askFollowup(record.id, question)` and renders cited policy links (or refusal styling when `decision === "refused"`). Switching to a different email shows that email's own empty/separate thread without leaking messages across emails.
-- **AC-M2-10 (Staff Flag / Override Review)**: Submitting an override in `ReviewPopover` calls `submitReview(record.id, ...)` with the chosen `review_status`, optional `override_decision` / `override_office`, and `note`, updates the displayed status pill, and surfaces confirmation feedback.
+- **AC-M2-10 (Staff Review and Override)**: Submitting an override in `ReviewPopover` calls `submitReview(record.id, ...)` with the chosen `review_status`, optional `override_decision` / `override_office`, and `note`, updates the displayed status pill, and surfaces confirmation feedback.
 - **AC-M2-11 (Offline Backend Resilience & Demo Mode)**: When `HttpCopilotClient` fails with a network error, the panel shows a clean recovery card with **Retry** and **Switch to Demo Mode** (zero unhandled rejections or blank crash screens); Demo Mode renders functional triage, Pre-Send Check, and follow-up flows using `DemoFixtureClient`.
 - **AC-M2-12 (Dual Build & Theme Toggle)**: `npm run test` passes all Vitest tests offline; `npm run build` compiles the Mock Outlook sandbox; `npm run build:ext` outputs a valid MV3 `dist-ext/manifest.json` + `sidepanel.html` + `background.js` + `content-outlook.js`; Light/Dark theme toggles root `data-theme` cleanly.
 
@@ -206,4 +207,4 @@ Implement one slice at a time (`red → green`) after confirming the seams above
 5. **Slice 5 — `OutlookInboxView` + Chrome MV3 Extension Entrypoints + Dual Build Verification**:
    - Seam: `npm run build` + `npm run build:ext` + manifest asset assertions (`AC-M2-12`)
    - Manual / browser verification: Preview `OutlookInboxView` with its docked Copilot in both themes and load the unpacked extension on `outlook.office.com`.
-6. **Pending tests.** Add AC-M2-13 to `web/src/adapters/mail/outlook.test.ts` and AC-M2-14 to `web/src/hooks/useCopilot.test.ts`. The backend protects edited drafts in hybrid verification and uses the official source snapshot. AC-M2-15 still calls for exercising both together through the editor. [API tests](../tests/test_api.py) · [Hybrid route test](../tests/test_copilot.py)
+6. **Pending tests.** Complete multi-composer association coverage for AC-M2-13 in `web/src/adapters/mail/outlook.test.ts` and add AC-M2-14 to `web/src/hooks/useCopilot.test.ts`. The backend protects edited drafts in hybrid verification and uses the official source snapshot. AC-M2-15 still calls for exercising both together through the editor. [API tests](../tests/test_api.py) · [Hybrid route test](../tests/test_copilot.py)

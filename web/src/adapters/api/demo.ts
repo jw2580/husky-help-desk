@@ -1,4 +1,4 @@
-import { emailBody, formatEmailReply } from "../../lib/emailFormatting";
+import { emailBody, formatEmailReply, isStandardReplySentence } from "../../lib/emailFormatting";
 import { SAMPLE_EMAILS, SAMPLE_POLICIES, sampleIntake, type DemoPolicy } from "../../data/sampleEmails";
 import { isNonEnglish, readLocalStorage, safeExternalUrl, writeLocalStorage } from "../../lib/utils";
 import { newestReceivedFirst } from "../../lib/receivedTime";
@@ -442,11 +442,14 @@ export class DemoFixtureClient implements CopilotApiClient {
     });
   }
 
+  private senderHistory(emailId: string, excludeId: number): EmailRecord[] {
+    if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(emailId)) return [];
+    return Array.from(this.byId.values())
+      .filter((item) => item.email_id === emailId && item.id !== excludeId);
+  }
+
   private countPriorForSender(emailId: string, excludeId: number): number {
-    let count = 0;
-    for (const rec of this.byId.values()) {
-      if (rec.email_id === emailId && rec.id !== excludeId) count += 1;
-    }
+    const count = this.senderHistory(emailId, excludeId).length;
     if (emailId === "maya.chen@example.com" && count === 0) return 1;
     return count;
   }
@@ -522,7 +525,7 @@ export class DemoFixtureClient implements CopilotApiClient {
 
     await this.delay(signal);
     const checks = splitSentences(body).map((claim) => {
-      if (/^(thank you for reaching out|a staff member at the)/i.test(claim)) {
+      if (isStandardReplySentence(claim)) {
         return { claim, status: "supported" as const, matched_policies: [] };
       }
       const matched = scope
@@ -655,8 +658,7 @@ export class DemoFixtureClient implements CopilotApiClient {
     if (!rec) {
       throw new ApiClientError("Email record not found.", { status: 404 });
     }
-    const timeline = Array.from(this.byId.values())
-      .filter((item) => item.email_id === rec.email_id && item.id !== rec.id)
+    const timeline = this.senderHistory(rec.email_id, rec.id)
       .sort((a, b) => b.id - a.id)
       .map((item) => ({ ...item }));
     return {

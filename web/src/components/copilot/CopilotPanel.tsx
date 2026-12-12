@@ -19,11 +19,6 @@ import { useCopilot } from "../../hooks/useCopilot";
 import type { AnalyzeEmailResponse, EmailRecord } from "../../types/domain";
 import { HuskyAvatar } from "../brand/HuskyMark";
 import { ActionBar } from "./ActionBar";
-import {
-  PolicyIndexGlyph,
-  QuillGlyph,
-  TimelineGlyph,
-} from "./AssistantIcons";
 import { DraftWorkspace } from "./DraftWorkspace";
 import { FollowupTab } from "./FollowupTab";
 import { ReviewPopover } from "./ReviewPopover";
@@ -177,21 +172,6 @@ export function CopilotPanel({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [urlDraft, setUrlDraft] = useState(apiBaseUrl);
-  const [nodPulse, setNodPulse] = useState(false);
-  const nodTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const triggerNod = () => {
-    setNodPulse(false);
-    requestAnimationFrame(() => setNodPulse(true));
-    if (nodTimerRef.current) clearTimeout(nodTimerRef.current);
-    nodTimerRef.current = setTimeout(() => setNodPulse(false), 320);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (nodTimerRef.current) clearTimeout(nodTimerRef.current);
-    };
-  }, []);
 
   const isDemo = apiClient.mode === "demo";
   const effectiveDecision = copilot.record
@@ -200,13 +180,6 @@ export function CopilotPanel({
   const effectiveOffice = copilot.record
     ? (copilot.record.override_office ?? copilot.record.office)
     : "unknown";
-
-  const isComputing =
-    copilot.phase === "loading" ||
-    copilot.phase === "debouncing" ||
-    copilot.verifying ||
-    copilot.askingFollowup ||
-    copilot.loadingNative;
 
   const liveSubtitle = copilot.verifying
     ? "Verifying claims…"
@@ -243,31 +216,23 @@ export function CopilotPanel({
   };
 
   const handleVerify = async () => {
-    const res = await copilot.verifyCurrentDraft();
-    if (res) triggerNod();
+    await copilot.verifyCurrentDraft();
   };
 
-  const handleInsert = async () => {
-    const ok = await copilot.insertDraft();
-    if (ok) triggerNod();
-  };
-
-  const tabs: Array<{ id: CopilotTabId; label: string; icon: ReactNode }> = [
-    { id: "draft", label: "Draft", icon: <QuillGlyph className="h-4 w-4" /> },
+  const tabs: Array<{ id: CopilotTabId; label: string }> = [
+    { id: "draft", label: "Draft" },
     {
       id: "ask",
       label:
         copilot.followupMessages.length > 0
           ? `Ask Policy (${Math.ceil(copilot.followupMessages.length / 2)})`
           : "Ask Policy",
-      icon: <PolicyIndexGlyph className="h-4 w-4" />,
     },
     ...(contextPanel
       ? [
           {
             id: "context" as const,
             label: contextCount > 0 ? `Context (${contextCount})` : "Context",
-            icon: <TimelineGlyph className="h-4 w-4" />,
           },
         ]
       : []),
@@ -279,37 +244,35 @@ export function CopilotPanel({
         ref={panelRef}
         tabIndex={-1}
         aria-label="Husky Help Desk Copilot"
-        className={`${compactHeader ? "margin-assistant" : "apple-glass-sheet"} relative flex h-full w-full flex-col overflow-hidden select-text`}
-        style={{ background: "var(--pane-sidebar)", color: "var(--ink-primary)" }}
+        className="margin-assistant relative flex h-full w-full flex-col overflow-hidden select-text"
+        style={{ background: "var(--pane-paper)", color: "var(--ink-primary)", fontFamily: "var(--studio-font)" }}
       >
         <header
           className="margin-assistant-heading flex h-[52px] shrink-0 items-center justify-between gap-2 border-b px-3"
           style={{ borderColor: "var(--divider)" }}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            {compactHeader ? (
-              <Sparkle size={18} weight="regular" aria-hidden="true" fill={`url(#${tabPrefix}-sparkle)`}>
-                <defs>
-                  <linearGradient id={`${tabPrefix}-sparkle`} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#4f88e8" />
-                    <stop offset="100%" stopColor="#d970bd" />
-                  </linearGradient>
-                </defs>
-              </Sparkle>
-            ) : (
-              <HuskyAvatar size="header" mood={isComputing ? "working" : nodPulse ? "nod" : "calm"} />
-            )}
+          <div className="flex min-w-0 items-center gap-2">
+            <Sparkle size={18} weight="regular" aria-hidden="true" fill={`url(#${tabPrefix}-sparkle)`} className="shrink-0">
+              <defs>
+                <linearGradient id={`${tabPrefix}-sparkle`} x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#4f88e8" />
+                  <stop offset="100%" stopColor="#d970bd" />
+                </linearGradient>
+              </defs>
+            </Sparkle>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="margin-assistant-name font-display truncate text-[13.5px] font-semibold leading-tight">
-                  {compactHeader ? "AI Assistant" : "Husky Assistant"}
+                <span className="margin-assistant-name font-display truncate text-[14px] font-semibold leading-tight">
+                  AI Assistant
                 </span>
                 {!compactHeader && (
                   <button
                     type="button"
                     onClick={() => (isDemo ? onSwitchToLive?.() : onSwitchToDemo?.())}
-                    className="apple-btn-secondary font-mono-meta cursor-pointer rounded-full px-2 py-[1px] text-[10px] font-medium"
+                    className="font-mono-meta shrink-0 cursor-pointer rounded-full border px-2 py-[1px] text-[10px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
                     style={{
+                      borderColor: "var(--divider)",
+                      background: "var(--bg-subtle)",
                       color: isDemo ? "var(--ink-muted)" : "var(--answered-ink)",
                     }}
                   >
@@ -325,7 +288,7 @@ export function CopilotPanel({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5">
             {compactHeader && onHide && (
               <button
                 type="button"
@@ -343,7 +306,7 @@ export function CopilotPanel({
                 onClick={() => copilot.setAutoAnalyze(!copilot.autoAnalyze)}
                 aria-label={copilot.autoAnalyze ? "Pause auto-analyze" : "Resume auto-analyze"}
                 aria-pressed={!copilot.autoAnalyze}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] transition-colors hover:bg-[var(--bg-hover)]"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] transition-colors hover:bg-[var(--bg-hover)]"
                 style={{
                   color: copilot.autoAnalyze ? "var(--ink-muted)" : "var(--human-ink)",
                 }}
@@ -354,9 +317,9 @@ export function CopilotPanel({
                 }
               >
                 {copilot.autoAnalyze ? (
-                  <Pause weight="duotone" className="h-[18px] w-[18px]" />
+                  <Pause weight="regular" className="h-[16px] w-[16px]" />
                 ) : (
-                  <Play weight="duotone" className="h-[18px] w-[18px]" />
+                  <Play weight="regular" className="h-[16px] w-[16px]" />
                 )}
               </button>
             )}
@@ -367,13 +330,13 @@ export function CopilotPanel({
                 disabled={!copilot.activeEmail || copilot.phase === "loading"}
                 onClick={() => void copilot.reanalyze()}
                 aria-label="Re-analyze email"
-                className="apple-btn-secondary inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] disabled:opacity-35"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-35"
                 style={{ color: "var(--ink-secondary)" }}
                 title="Re-run policy analysis"
               >
                 <ArrowsClockwise
-                  weight="duotone"
-                  className={`h-[18px] w-[18px] ${copilot.phase === "loading" ? "animate-spin" : ""}`}
+                  weight="regular"
+                  className={`h-[16px] w-[16px] ${copilot.phase === "loading" ? "animate-spin" : ""}`}
                 />
               </button>
             )}
@@ -383,14 +346,14 @@ export function CopilotPanel({
                 type="button"
                 onClick={onToggleTheme}
                 aria-label="Toggle color theme"
-                className="apple-btn-secondary inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px]"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] transition-colors hover:bg-[var(--bg-hover)]"
                 style={{ color: "var(--ink-secondary)" }}
                 title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
               >
                 {theme === "light" ? (
-                  <Moon weight="duotone" className="h-[18px] w-[18px]" />
+                  <Moon weight="regular" className="h-[16px] w-[16px]" />
                 ) : (
-                  <Sun weight="duotone" className="h-[18px] w-[18px]" />
+                  <Sun weight="regular" className="h-[16px] w-[16px]" />
                 )}
               </button>
             )}
@@ -403,13 +366,13 @@ export function CopilotPanel({
                   setSettingsOpen((v) => !v);
                 }}
                 aria-label="API settings"
-                className="apple-btn-secondary inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px]"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] transition-colors hover:bg-[var(--bg-hover)]"
                 style={{
                   color: settingsOpen ? "var(--uw-purple)" : "var(--ink-secondary)",
                 }}
                 title="Configure FastAPI endpoint"
               >
-                <GearSix weight="duotone" className="h-[18px] w-[18px]" />
+                <GearSix weight="regular" className="h-[16px] w-[16px]" />
               </button>
             )}
           </div>
@@ -541,8 +504,6 @@ export function CopilotPanel({
 
         {copilot.phase === "ready" && copilot.record && (
           <>
-            {!hasReadingPane && <TriageHeader record={copilot.record} />}
-
             {/* Segmented Mode Control */}
             <div className="margin-tabs-wrap shrink-0 border-b px-3 py-2" style={{ borderColor: "var(--divider)" }}>
               <div
@@ -590,7 +551,6 @@ export function CopilotPanel({
                         boxShadow: selected ? "var(--shadow-segmented-pill)" : "none",
                       }}
                     >
-                      {!compactHeader && tab.icon}
                       <span className="truncate">{tab.label}</span>
                     </button>
                   );
@@ -603,9 +563,9 @@ export function CopilotPanel({
                 <div
                   key={copilot.record.email_key}
                   role="tabpanel" id={`${tabPrefix}-panel-draft`} aria-labelledby={`${tabPrefix}-draft`}
-                  className="hhd-scroll flex flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-2.5"
+                  className="hhd-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-2.5"
                 >
-                <button type="button" className="self-end px-3 py-1 text-[12px]" onClick={() => setReviewOpen(v => !v)} aria-expanded={reviewOpen}>Review</button>
+                  {!hasReadingPane && <TriageHeader record={copilot.record} />}
                   <DraftWorkspace
                     record={copilot.record}
                     effectiveDecision={effectiveDecision}
@@ -620,6 +580,21 @@ export function CopilotPanel({
                     preSendResult={copilot.preSendResult}
                     preSendStale={copilot.preSendStale}
                     onReverify={() => void handleVerify()}
+                    headerAction={
+                      <button
+                        type="button"
+                        onClick={() => setReviewOpen((v) => !v)}
+                        aria-expanded={reviewOpen}
+                        className="cursor-pointer rounded-md border px-2 py-0.5 text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                        style={{
+                          borderColor: reviewOpen ? "var(--accent-border)" : "var(--divider)",
+                          background: reviewOpen ? "var(--accent-soft)" : "transparent",
+                          color: reviewOpen ? "var(--uw-purple)" : "var(--ink-secondary)",
+                        }}
+                      >
+                        Review
+                      </button>
+                    }
                   />
                 </div>
 
@@ -631,9 +606,7 @@ export function CopilotPanel({
                       saving={copilot.savingReview}
                       onClose={() => setReviewOpen(false)}
                       onSubmit={async (req) => {
-                        const updated = await copilot.submitReview(req);
-                        if (updated) triggerNod();
-                        return updated;
+                        return await copilot.submitReview(req);
                       }}
                     />
                   )}
@@ -642,15 +615,17 @@ export function CopilotPanel({
                 <ActionBar
                   decision={effectiveDecision}
                   verifying={copilot.verifying}
-                  verified={copilot.preSendResult?.status === "supported" && !copilot.preSendStale}
+                  verificationStatus={copilot.preSendResult
+                    ? copilot.preSendStale ? "stale" : copilot.preSendResult.status
+                    : "not_verified"}
                   demoSend={Boolean(onSendDemo)}
                   sent={demoSent}
                   canInsert={Boolean(copilot.draftText.trim())}
                   savingReview={copilot.savingReview}
                   onInsert={() => {
-                    if (!onSendDemo) { void handleInsert(); return; }
-                    if (copilot.verifying || copilot.preSendStale || copilot.preSendResult?.status !== "supported" || !copilot.draftText.trim() || demoSent) return;
-                    onSendDemo();
+                    if (!onSendDemo) { void copilot.insertDraft(); return; }
+                    if (copilot.verifying || !copilot.draftText.trim() || demoSent) return;
+                    if (onSendDemo()) copilot.resetDraft();
                   }}
                   onVerify={() => void handleVerify()}
                   onDismissRefused={() =>

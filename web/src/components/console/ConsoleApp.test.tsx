@@ -295,7 +295,7 @@ describe("M3 Web Console (AC-M3-05..08)", () => {
     await waitFor(() => expect(draft).toHaveFocus());
     expect(screen.queryByRole("textbox", { name: "Outlook reply composer" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Pull draft|Flag \/ Override/i })).toBeNull();
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   });
 
   it("summarizes the selected email and marks its exact original requests only in the original view", async () => {
